@@ -53,8 +53,21 @@ KEEP_ATTRS = {
 }
 
 
+#: characters that never belong in a kept address: they can end a markdown paragraph or
+#: open html / an autolink once the address is written into markdown
+_UNSAFE_URL_CHARS = re.compile(r"[\x00-\x20\x7f<>\"`\\]")
+
+
 def _safe_link(value: str | None) -> bool:
-    return bool(value) and urlsplit(value.strip()).scheme in SAFE_LINK_SCHEMES
+    if not value:
+        return False
+    value = value.strip()
+    if _UNSAFE_URL_CHARS.search(value):
+        return False
+    try:
+        return urlsplit(value).scheme in SAFE_LINK_SCHEMES
+    except ValueError:  # e.g. "http://[x": one hostile link must not abort the page
+        return False
 
 
 def sanitize_html(
@@ -116,6 +129,9 @@ def sanitize_html(
                     if not (value or "").strip().isdigit():
                         continue
                     value = str(min(int(value.strip()), max_span))
+                if attr == "title" and value is not None:
+                    # a blank line would end the markdown paragraph; <> could open html
+                    value = " ".join(re.sub(r"[<>]", "", value).split())
                 if value is not None:
                     parts.append(f'{attr}="{html.escape(value, quote=True)}"')
             if tag == "img":
@@ -185,6 +201,8 @@ def html_to_clean_markdown(
     sanitize : bool
         Pass the html through :func:`sanitize_html` first: use it for untrusted html.
         Remote images become their alt text, and only ``http(s)``/``mailto`` links stay.
+        Text is also escaped (``escape_misc=True`` unless you pass it), so text that merely
+        *displays* ``<script>`` or ``[x](javascript:..)`` stays literal text in the markdown.
     **markdownify_options
         Options for ``markdownify.MarkdownConverter``, overriding
         :data:`HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise ``TypeError``
@@ -198,6 +216,8 @@ def html_to_clean_markdown(
     'a c'
     >>> html_to_clean_markdown("<p>a <a href='javascript:x()'>c</a></p>", sanitize=True)
     'a c'
+    >>> html_to_clean_markdown('<p>&lt;script&gt;x()&lt;/script&gt;</p>', sanitize=True)
+    '\\\\<script\\\\>x()\\\\</script\\\\>'
     """
     if body_width:
         raise ValueError(
@@ -206,6 +226,9 @@ def html_to_clean_markdown(
         )
     if sanitize:
         html = sanitize_html(html)
+        # Text nodes are decoded to plain text by the converter: escape their markdown and
+        # html syntax so entity-escaped tags and ``[x](javascript:..)`` stay literal text.
+        markdownify_options.setdefault("escape_misc", True)
     return html_to_markdown_str(
         html,
         ignore_images=ignore_images,

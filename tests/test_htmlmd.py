@@ -71,3 +71,36 @@ def test_lazy_package_names_still_resolve():
     assert contaix.html_to_clean_markdown is html_to_clean_markdown
     assert callable(contaix.verify_urls) and callable(contaix.bytes_to_markdown)
     assert "site_to_markdown" in dir(contaix)
+
+
+def test_sanitize_keeps_displayed_script_and_js_links_as_text():
+    out = html_to_clean_markdown(
+        "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>", sanitize=True
+    )
+    assert out.count("<") == out.count("\\<") == 2  # every "<" is backslash-escaped
+    out = html_to_clean_markdown("<p>[click](javascript:alert(1))</p>", sanitize=True)
+    assert out.startswith("\\[click\\]")  # not a live link
+
+
+def test_sanitize_still_emits_real_links_and_lets_callers_override_escaping():
+    out = html_to_clean_markdown('<p><a href="http://a/b">l</a></p>', sanitize=True)
+    assert out == "[l](http://a/b)"
+    raw = html_to_clean_markdown("<p>&lt;b&gt;</p>", sanitize=True, escape_misc=False)
+    assert raw == "<b>"
+
+
+def test_sanitize_title_and_href_cannot_break_out_of_the_link():
+    for h in [
+        '<a href="http://a" title="x&#10;&#10;<script>alert(1)</script>">t</a>',
+        '<a href="http://a" title="x&#10;&#10;[y](javascript:alert(1))">t</a>',
+        '<a href="http://a&#13;&#13;<script>alert(1)</script>">t</a>',
+        '<a href="http://a&#10;&#10;<javascript:alert(1)>">t</a>',
+    ]:
+        out = html_to_clean_markdown(h, sanitize=True)
+        # (javascript: inside the quoted title is inert text; only a paragraph break is live)
+        assert "\n\n" not in out and "<script" not in out, out
+
+
+def test_sanitize_survives_a_malformed_host():
+    out = html_to_clean_markdown('<p><a href="http://[x">t</a> ok</p>', sanitize=True)
+    assert out == "t ok"
