@@ -123,3 +123,23 @@ def test_a_folder_that_is_itself_ignored_is_walked_whole(repo):
     assert _keys(resolve_code_source(str(pkg))) == {"__init__.py", "core.py"}
     out = code_aggregate(str(pkg), include_readme=None)
     assert "## core.py" in out and "y = 2" in out
+
+
+@pytest.mark.skipif(shutil.which("npx") is None, reason="needs Node's npx")
+def test_repomix_end_to_end_against_the_real_release(repo, tmp_path_factory, monkeypatch):
+    """The only test that runs the pinned repomix itself (addaix/contaix#34): needs npx and,
+    the first time, the network. Skipped on a network failure, never on a repomix one."""
+    # a throwaway HOME, outside the repo, keeps npx's download cache out of the user's
+    scratch = tmp_path_factory.mktemp("npx-home")
+    monkeypatch.setenv("HOME", str(scratch / "home"))
+    monkeypatch.setenv("USERPROFILE", str(scratch / "home"))
+    monkeypatch.setenv("npm_config_cache", str(scratch / "npm-cache"))
+    try:
+        out = code_aggregate(str(repo), packer="repomix")
+    except RuntimeError as error:
+        network = ("ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ECONNREFUSED", "network")
+        if any(word in str(error) for word in network):
+            pytest.skip(f"no network to fetch repomix: {error}")
+        raise
+    assert "pkg/mod.py" in out and "x = 1" in out and "export const y = 2;" in out
+    assert "generated = True" not in out and "noise" not in out  # .gitignore is honoured
