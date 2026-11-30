@@ -299,7 +299,9 @@ is supported; any other value raises <code class="docutils literal notranslate">
 <li><p><strong>ignore_images</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span>) – Whether to skip image tags.</p></li>
 <li><p><strong>include_links</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span>) – Whether to include hyperlinks in output (<code class="docutils literal notranslate"><span class="pre">False</span></code> keeps the link text only).</p></li>
 <li><p><strong>sanitize</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span>) – Pass the html through <a class="reference internal" href="#contaix.htmlmd.sanitize_html" title="contaix.htmlmd.sanitize_html"><code class="xref py py-func docutils literal notranslate"><span class="pre">sanitize_html()</span></code></a> first: use it for untrusted html.
-Remote images become their alt text, and only <code class="docutils literal notranslate"><span class="pre">http(s)</span></code>/<code class="docutils literal notranslate"><span class="pre">mailto</span></code> links stay.</p></li>
+Remote images become their alt text, and only <code class="docutils literal notranslate"><span class="pre">http(s)</span></code>/<code class="docutils literal notranslate"><span class="pre">mailto</span></code> links stay.
+Text is also escaped (<code class="docutils literal notranslate"><span class="pre">escape_misc=True</span></code> unless you pass it), so text that merely
+<em>displays</em> <code class="docutils literal notranslate"><span class="pre">&lt;script&gt;</span></code> or <code class="docutils literal notranslate"><span class="pre">[x](javascript:..)</span></code> stays literal text in the markdown.</p></li>
 <li><p><strong>**markdownify_options</strong> – Options for <code class="docutils literal notranslate"><span class="pre">markdownify.MarkdownConverter</span></code>, overriding
 <code class="xref py py-data docutils literal notranslate"><span class="pre">HTML_TO_MARKDOWN_DEFAULTS</span></code>. Unknown names raise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>
 (<code class="docutils literal notranslate"><span class="pre">MarkdownConverter</span></code> would silently ignore them), in particular the
@@ -312,6 +314,9 @@ Remote images become their alt text, and only <code class="docutils literal notr
 <li><p><strong>c'</strong> (<em>'a</em>)</p></li>
 <li><p><strong>href='javascript</strong> (<em>&gt;&gt;&gt; html_to_clean_markdown</em><em>(</em><em>&quot;&lt;p&gt;a &lt;a</em>)</p></li>
 <li><p><strong>c'</strong></p></li>
+<li><p><strong>html_to_clean_markdown</strong><strong>(</strong><strong>'&lt;p&gt;&amp;lt;script&amp;gt;x</strong><strong>(</strong><strong>)</strong><strong>&amp;lt;/script&amp;gt;&lt;/p&gt;'</strong> (<em>&gt;&gt;&gt;</em>)</p></li>
+<li><p><strong>sanitize=True</strong><strong>)</strong></p></li>
+<li><p><strong>'\&lt;script\&gt;x</strong><strong>(</strong><strong>)</strong><strong>\&lt;/script\&gt;'</strong></p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -414,7 +419,7 @@ closed so the fragment can never swallow what is joined after it.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=f889a70c"></script>
+</div><script src="../_static/documentation_options.js?v=10aae6bc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

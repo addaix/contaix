@@ -39,6 +39,8 @@ A thin wrapper over `scraped.html_markdown.html_to_markdown_str()` (with the
   * **include_links** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – Whether to include hyperlinks in output (`False` keeps the link text only).
   * **sanitize** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – Pass the html through [`sanitize_html()`](#contaix.htmlmd.sanitize_html) first: use it for untrusted html.
     Remote images become their alt text, and only `http(s)`/`mailto` links stay.
+    Text is also escaped (`escape_misc=True` unless you pass it), so text that merely
+    *displays* `<script>` or `[x](javascript:..)` stays literal text in the markdown.
   * **\*\*markdownify_options** – Options for `markdownify.MarkdownConverter`, overriding
     `HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise `TypeError`
     (`MarkdownConverter` would silently ignore them), in particular the
@@ -51,6 +53,9 @@ A thin wrapper over `scraped.html_markdown.html_to_markdown_str()` (with the
   * **c'** ( *'a*)
   * **href='javascript** ( *>>> html_to_clean_markdown* *(* *"<p>a <a*)
   * **c'**
+  * **html_to_clean_markdown****(****'<p>&lt;script&gt;x****(****)****&lt;/script&gt;</p>'** ( *>>>*)
+  * **sanitize=True****)**
+  * **'\\<script\\>x****(****)****\\</script\\>'**
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
