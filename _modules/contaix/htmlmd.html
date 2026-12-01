@@ -296,7 +296,7 @@
 <span class="c1">#: elements dropped together with everything inside them</span>
 <span class="n">DROPPED_TAGS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
     <span class="s2">"script style head title noscript template iframe object embed svg math "</span>
-    <span class="s2">"canvas audio video applet frame frameset"</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="s2">"canvas audio video applet frame frameset noembed noframes"</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
 <span class="p">)</span>
 <span class="n">SAFE_LINK_SCHEMES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"http"</span><span class="p">,</span> <span class="s2">"https"</span><span class="p">,</span> <span class="s2">"mailto"</span><span class="p">)</span>
 <span class="n">KEEP_ATTRS</span> <span class="o">=</span> <span class="p">{</span>
@@ -312,8 +312,46 @@
 <span class="n">_UNSAFE_URL_CHARS</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\x00-\x20\x7f&lt;&gt;</span><span class="se">\"</span><span class="s2">`</span><span class="se">\\</span><span class="s2">]"</span><span class="p">)</span>
 
 
+<span class="c1">#: characters nobody means to show a reader and an agent should not be handed: control</span>
+<span class="c1">#: characters (but a tab and a line end), zero-width and bidi-control characters, the byte</span>
+<span class="c1">#: order mark, and the invisible "tag" characters (U+E0000 block, which can carry a hidden</span>
+<span class="c1">#: message). The zero-width joiner and non-joiner stay: some scripts need them.</span>
+<span class="n">_INVISIBLE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="s2">"[</span><span class="se">\x00</span><span class="s2">-</span><span class="se">\x08\x0b\x0c\x0e</span><span class="s2">-</span><span class="se">\x1f\x7f</span><span class="s2">-</span><span class="se">\x9f</span><span class="s2">"</span>
+    <span class="s2">"­؜᠎​‎‏‪-‮⁠-⁤⁦-⁯﻿"</span>
+    <span class="s2">"</span><span class="se">\U000e0000</span><span class="s2">-</span><span class="se">\U000e007f</span><span class="s2">]"</span>
+<span class="p">)</span>
+<span class="c1">#: elements a browser does not show whatever their tag</span>
+<span class="n">_HIDING_STYLE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)"</span>
+    <span class="sa">r</span><span class="s2">"|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)"</span><span class="p">,</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="c1">#: the tags that may stand in a ``&lt;head&gt;``: any other one ends it (a browser does the same)</span>
+<span class="n">_HEAD_TAGS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="s2">"title meta link style script base noscript template"</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_visible</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">_INVISIBLE</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_hidden</span><span class="p">(</span><span class="n">attrs</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the attributes say a browser does not show the element (``hidden``, ``aria-hidden``, an inline style)."""</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="p">(</span><span class="n">v</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">attrs</span><span class="p">}</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="s2">"hidden"</span> <span class="ow">in</span> <span class="n">found</span>
+        <span class="ow">or</span> <span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"aria-hidden"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"true"</span>
+        <span class="ow">or</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_HIDING_STYLE</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"style"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)))</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_plain</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Text for a place inside markdown syntax (a title, alt text): one line, nothing that opens or closes anything."""</span>
+    <span class="k">return</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s1">'[&lt;&gt;</span><span class="se">\\</span><span class="s1">"\[\]]'</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">_visible</span><span class="p">(</span><span class="n">value</span><span class="p">))</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_safe_link</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">value</span><span class="p">:</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">value</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">False</span>
     <span class="n">value</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">_UNSAFE_URL_CHARS</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
@@ -355,16 +393,19 @@
     <span class="n">out</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">open_tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">skip</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># the dropped elements we are inside</span>
+    <span class="n">double_escaped</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># `&lt;!--&lt;script&gt;` seen inside a dropped script: one end tag to ignore</span>
 
     <span class="k">class</span><span class="w"> </span><span class="nc">Cleaner</span><span class="p">(</span><span class="n">HTMLParser</span><span class="p">):</span>
         <span class="k">def</span><span class="w"> </span><span class="nf">handle_starttag</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tag</span><span class="p">,</span> <span class="n">attrs</span><span class="p">):</span>
             <span class="k">if</span> <span class="n">tag</span> <span class="o">==</span> <span class="s2">"body"</span> <span class="ow">and</span> <span class="n">skip</span> <span class="ow">and</span> <span class="n">skip</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"head"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">):</span>
                 <span class="n">skip</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>  <span class="c1"># &lt;/head&gt; or &lt;/title&gt; was left out: the body starts here</span>
+            <span class="k">if</span> <span class="n">skip</span> <span class="ow">and</span> <span class="n">skip</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"head"</span> <span class="ow">and</span> <span class="n">tag</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_HEAD_TAGS</span><span class="p">:</span>
+                <span class="n">skip</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>  <span class="c1"># an element of the body ends a head that was left open</span>
             <span class="k">if</span> <span class="n">skip</span><span class="p">:</span>
                 <span class="k">if</span> <span class="n">tag</span> <span class="o">==</span> <span class="n">skip</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
                     <span class="n">skip</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">tag</span><span class="p">)</span>
                 <span class="k">return</span>
-            <span class="k">if</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">DROPPED_TAGS</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">DROPPED_TAGS</span> <span class="ow">or</span> <span class="n">_is_hidden</span><span class="p">(</span><span class="n">attrs</span><span class="p">):</span>
                 <span class="k">if</span> <span class="n">tag</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">VOID_TAGS</span><span class="p">:</span>
                     <span class="n">skip</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">tag</span><span class="p">)</span>
                 <span class="k">return</span>
@@ -389,18 +430,24 @@
                     <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">value</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">isdigit</span><span class="p">():</span>
                         <span class="k">continue</span>
                     <span class="n">value</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">()),</span> <span class="n">max_span</span><span class="p">))</span>
-                <span class="k">if</span> <span class="n">attr</span> <span class="o">==</span> <span class="s2">"title"</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="c1"># a blank line would end the markdown paragraph; &lt;&gt; could open html</span>
-                    <span class="c1"># a backslash or a quote would end the title early in a renderer that does</span>
-                    <span class="c1"># not read the converter's \" escape (python-markdown does not)</span>
-                    <span class="n">value</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s1">'[&lt;&gt;</span><span class="se">\\</span><span class="s1">"]'</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+                <span class="k">if</span> <span class="n">attr</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"title"</span><span class="p">,</span> <span class="s2">"alt"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="c1"># a blank line would end the markdown paragraph; &lt;&gt; could open html; a</span>
+                    <span class="c1"># backslash or a quote would end a title early in a renderer that does not</span>
+                    <span class="c1"># read the converter's \" escape (python-markdown does not); [] end alt text</span>
+                    <span class="n">value</span> <span class="o">=</span> <span class="n">_plain</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">attr</span><span class="si">}</span><span class="s1">="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">value</span><span class="p">,</span><span class="w"> </span><span class="n">quote</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="si">}</span><span class="s1">"'</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">tag</span> <span class="o">==</span> <span class="s2">"img"</span><span class="p">:</span>
                 <span class="n">shown</span> <span class="o">=</span> <span class="n">rewrite_src</span><span class="p">(</span><span class="n">kept</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"src"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">shown</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">kept</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alt"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">))</span>
+                <span class="k">if</span> <span class="n">shown</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">shown</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">shown</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+                    <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">_visible</span><span class="p">(</span><span class="n">kept</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alt"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)))</span>
                     <span class="k">return</span>
+                <span class="c1"># the address is written into ![alt](src): nothing in it may end it early</span>
+                <span class="n">shown</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span>
+                    <span class="sa">r</span><span class="s2">"[ ()'</span><span class="se">\"</span><span class="s2">&lt;&gt;`</span><span class="se">\\</span><span class="s2">\x00-\x20\x7f]"</span><span class="p">,</span>
+                    <span class="k">lambda</span> <span class="n">m</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"%</span><span class="si">{</span><span class="nb">ord</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">())</span><span class="si">:</span><span class="s2">02X</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                    <span class="n">shown</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span>
+                <span class="p">)</span>
                 <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s1">'src="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">shown</span><span class="p">,</span><span class="w"> </span><span class="n">quote</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="si">}</span><span class="s1">"'</span><span class="p">)</span>
             <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&lt;</span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span><span class="si">}</span><span class="s2">&gt;"</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">tag</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">VOID_TAGS</span><span class="p">:</span>
@@ -409,7 +456,10 @@
         <span class="k">def</span><span class="w"> </span><span class="nf">handle_endtag</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tag</span><span class="p">):</span>
             <span class="k">if</span> <span class="n">skip</span><span class="p">:</span>
                 <span class="k">if</span> <span class="n">tag</span> <span class="o">==</span> <span class="n">skip</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
-                    <span class="n">skip</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
+                    <span class="k">if</span> <span class="n">tag</span> <span class="o">==</span> <span class="s2">"script"</span> <span class="ow">and</span> <span class="n">double_escaped</span><span class="p">:</span>
+                        <span class="n">double_escaped</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>  <span class="c1"># `&lt;!--&lt;script&gt;` in a script: this end tag does not close it</span>
+                    <span class="k">else</span><span class="p">:</span>
+                        <span class="n">skip</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
                 <span class="k">return</span>
             <span class="k">if</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">ALLOWED_TAGS</span> <span class="ow">and</span> <span class="n">tag</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">VOID_TAGS</span> <span class="ow">and</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">open_tags</span><span class="p">:</span>
                 <span class="k">while</span> <span class="n">open_tags</span><span class="p">:</span>
@@ -419,12 +469,19 @@
                         <span class="k">break</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">handle_data</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">):</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">skip</span><span class="p">:</span>
-                <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">quote</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">skip</span><span class="p">:</span>
+                <span class="c1"># a browser reads `&lt;!--&lt;script&gt;` inside a script as the start of a nested one:</span>
+                <span class="c1"># its next `&lt;/script&gt;` does not end the element; the stdlib parser's does</span>
+                <span class="k">if</span> <span class="n">skip</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"script"</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"&lt;!--[\s\S]*&lt;script"</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">):</span>
+                    <span class="n">double_escaped</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+                <span class="k">return</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">_visible</span><span class="p">(</span><span class="n">data</span><span class="p">),</span> <span class="n">quote</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">handle_startendtag</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tag</span><span class="p">,</span> <span class="n">attrs</span><span class="p">):</span>
+            <span class="c1"># a browser ignores the slash of `&lt;script/&gt;` or `&lt;b/&gt;`: it is a start tag</span>
+            <span class="c1"># (only void elements and svg/math close themselves)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">handle_starttag</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="n">attrs</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">tag</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">VOID_TAGS</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">VOID_TAGS</span> <span class="ow">or</span> <span class="n">tag</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"svg"</span><span class="p">,</span> <span class="s2">"math"</span><span class="p">):</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">handle_endtag</span><span class="p">(</span><span class="n">tag</span><span class="p">)</span>
 
     <span class="n">cleaner</span> <span class="o">=</span> <span class="n">Cleaner</span><span class="p">(</span><span class="n">convert_charrefs</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -502,9 +559,14 @@
         <span class="k">if</span> <span class="n">markdownify_options</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"clean"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">False</span><span class="p">:</span>
             <span class="c1"># the narrow escape needs scraped's cleaning passes: without them, the wide one</span>
             <span class="n">markdownify_options</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"escape_misc"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
-        <span class="k">if</span> <span class="s2">"escape_misc"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">markdownify_options</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">markdownify_options</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"text_escape"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># None means "the default", not "none"</span>
-                <span class="n">markdownify_options</span><span class="p">[</span><span class="s2">"text_escape"</span><span class="p">]</span> <span class="o">=</span> <span class="n">narrow_text_escape</span>
+        <span class="c1"># Only a real choice replaces the narrow escape: a truthy ``escape_misc`` or a</span>
+        <span class="c1"># function as ``text_escape``. ``escape_misc=False`` or ``text_escape=None`` mean</span>
+        <span class="c1"># "not that one", never "no escaping" on html that cannot be trusted.</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">markdownify_options</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"escape_misc"</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span>
+            <span class="n">markdownify_options</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"text_escape"</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="n">markdownify_options</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"escape_misc"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="n">markdownify_options</span><span class="p">[</span><span class="s2">"text_escape"</span><span class="p">]</span> <span class="o">=</span> <span class="n">narrow_text_escape</span>
     <span class="k">return</span> <span class="n">html_to_markdown_str</span><span class="p">(</span>
         <span class="n">html</span><span class="p">,</span>
         <span class="n">ignore_images</span><span class="o">=</span><span class="n">ignore_images</span><span class="p">,</span>
@@ -541,7 +603,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=995b0831"></script>
+</div><script src="../../_static/documentation_options.js?v=301b7c57"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

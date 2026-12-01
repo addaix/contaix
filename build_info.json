@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-01T07:21:51Z",
+  "built_at": "2026-12-01T12:17:46Z",
   "package": {
     "name": "contaix",
-    "version": "0.0.36",
+    "version": "0.0.37",
     "display_name": "contaix",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "6e1e05340713279a58c874c9c7b8a70f928a31c8",
-    "short_commit": "6e1e053",
+    "commit": "53e6c9c19701ba222f6ffe40f757e972beacc043",
+    "short_commit": "53e6c9c",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/contaix",
-    "commit_url": "https://github.com/addaix/contaix/commit/6e1e05340713279a58c874c9c7b8a70f928a31c8",
+    "commit_url": "https://github.com/addaix/contaix/commit/53e6c9c19701ba222f6ffe40f757e972beacc043",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/contaix",
-    "sha": "6e1e05340713279a58c874c9c7b8a70f928a31c8",
+    "sha": "53e6c9c19701ba222f6ffe40f757e972beacc043",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "46597323854",
-    "run_url": "https://github.com/addaix/contaix/actions/runs/46597323854",
+    "run_id": "46644160247",
+    "run_url": "https://github.com/addaix/contaix/actions/runs/46644160247",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,14 +60,16 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.36",
-    "relation": "same",
+    "latest": "0.0.38",
+    "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/contaix && cd contaix\ngit checkout 6e1e05340713279a58c874c9c7b8a70f928a31c8\npip install \"epythet==0.2.25\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/contaix && cd contaix\ngit checkout 53e6c9c19701ba222f6ffe40f757e972beacc043\npip install \"epythet==0.2.25\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.0.37) is behind the latest release on PyPI (0.0.38): `pip install contaix` gives newer code than these docs describe."
+    ]
   }
 }
