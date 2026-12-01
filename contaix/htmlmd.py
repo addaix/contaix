@@ -66,11 +66,7 @@ _UNSAFE_URL_CHARS = re.compile(r"[\x00-\x20\x7f<>\"`\\]")
 #: characters (but a tab and a line end), zero-width and bidi-control characters, the byte
 #: order mark, and the invisible "tag" characters (U+E0000 block, which can carry a hidden
 #: message). The zero-width joiner and non-joiner stay: some scripts need them.
-_INVISIBLE = re.compile(
-    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
-    "­؜᠎​‎‏‪-‮⁠-⁤⁦-⁯﻿"
-    "\U000e0000-\U000e007f]"
-)
+_INVISIBLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f­؜᠎​‎‏‪-‮⁠-⁤⁦-⁯﻿\U000e0000-\U000e007f]")
 #: elements a browser does not show whatever their tag
 _HIDING_STYLE = re.compile(
     r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)"
@@ -141,7 +137,9 @@ def sanitize_html(
     out: list[str] = []
     open_tags: list[str] = []
     skip: list[str] = []  # the dropped elements we are inside
-    double_escaped: list[int] = []  # `<!--<script>` seen inside a dropped script: one end tag to ignore
+    double_escaped: list[
+        int
+    ] = []  # `<!--<script>` seen inside a dropped script: one end tag to ignore
 
     class Cleaner(HTMLParser):
         def handle_starttag(self, tag, attrs):
@@ -220,7 +218,9 @@ def sanitize_html(
             if skip:
                 # a browser reads `<!--<script>` inside a script as the start of a nested one:
                 # its next `</script>` does not end the element; the stdlib parser's does
-                if skip[-1] == "script" and re.search(r"<!--[\s\S]*<script", data, re.I):
+                if skip[-1] == "script" and re.search(
+                    r"<!--[\s\S]*<script", data, re.I
+                ):
                     double_escaped.append(1)
                 return
             out.append(html.escape(_visible(data), quote=False))
