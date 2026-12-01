@@ -100,7 +100,7 @@ def test_sanitize_escapes_only_what_markdown_acts_on_and_keeps_prose_readable():
 
 def test_sanitize_text_stays_text_where_a_sanitiser_alone_could_not_tell():
     """lxml closes <pre> at a list or table, and a ``~~~`` line would swallow the next fence (scraped#41)."""
-    import markdown  # a dependency of contaix: render the markdown back to html and look for live parts
+    markdown = pytest.importorskip("markdown")  # render the markdown back to html and look for live parts
 
     live = ("<img", "<script", "<a ", "<h1", "<h2", "<hr")  # a list of escaped text is inert
     for html in (

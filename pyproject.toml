@@ -120,7 +120,7 @@ doctest_optionflags = [
 project_name = "contaix"
 
 [tool.wads.ci.commands]
-pre_test = []
+pre_test = ["pip install markdown"]  # tests/test_htmlmd.py renders the markdown back to html
 test = []
 post_test = []
 lint = []
