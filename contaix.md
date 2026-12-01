@@ -1,4 +1,4 @@
-> built 2026-12-01 12:17 UTC from 53e6c9c (main) · contaix 0.0.37. Details: build_info.json
+> built 2026-12-01 13:02 UTC from e0e79dc (main) · contaix 0.0.38. Details: build_info.json
 
 # index.html.md
 
@@ -726,9 +726,14 @@ A thin wrapper over `scraped.html_markdown.html_to_markdown_str()` (with the
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.htmlmd.sanitize_html(text, \*, rewrite_src=<function <lambda>>, rewrite_href=None, max_depth=100, max_span=100)
+### contaix.htmlmd.sanitize_html(text, \*, rewrite_src=<function <lambda>>, rewrite_href=None, max_depth=100, max_span=100, max_chars=20000000)
 
 The content of an html page as a safe fragment: structure and words, nothing live.
+
+A page longer than `max_chars` (default `DFLT_MAX_CHARS`; `None` for no limit)
+raises `ValueError` before anything is parsed: the cost of parsing untrusted html grows
+with its size (a tag with a million attributes cost 800 MB), so the limit is the caller’s
+to set, not a silent truncation.
 
 Only `ALLOWED_TAGS` survive, with a few plain attributes (`KEEP_ATTRS`):
 no script, style, frame, form, event handler, `class` or `id`. A link keeps only an
@@ -1410,18 +1415,16 @@ Convert a URL to a filesystem-safe cache key.
 
 # About this build
 
-This documentation was built on **2026-12-01 12:17 UTC** from commit <a href="https://github.com/addaix/contaix/commit/53e6c9c19701ba222f6ffe40f757e972beacc043"><code>53e6c9c</code></a> on branch <code>main</code>, for **contaix 0.0.37** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-01 13:02 UTC** from commit <a href="https://github.com/addaix/contaix/commit/e0e79dc4ae671062013e8d3d5d29a4c44c2af521"><code>e0e79dc</code></a> on branch <code>main</code>, for **contaix 0.0.38** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.37) is behind the latest release on PyPI (0.0.38): `pip install contaix` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/contaix/commit/53e6c9c19701ba222f6ffe40f757e972beacc043"><code>53e6c9c19701ba222f6ffe40f757e972beacc043</code></a> |
+| Commit              | <a href="https://github.com/addaix/contaix/commit/e0e79dc4ae671062013e8d3d5d29a4c44c2af521"><code>e0e79dc4ae671062013e8d3d5d29a4c44c2af521</code></a> |
 | Branch              | <code>main</code>                                                                                                                                     |
 | Tags at this commit | none                                                                                                                                                  |
 | Working tree        | clean                                                                                                                                                 |
@@ -1432,9 +1435,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/contaix</code>                                                                |
-| Run          | <a href="https://github.com/addaix/contaix/actions/runs/46644160247">46644160247</a>       |
+| Run          | <a href="https://github.com/addaix/contaix/actions/runs/46651520663">46651520663</a>       |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>53e6c9c19701ba222f6ffe40f757e972beacc043</code> (in the history of the built commit) |
+| Event commit | <code>e0e79dc4ae671062013e8d3d5d29a4c44c2af521</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1459,13 +1462,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.38/">0.0.38</a>, newer than the documented version (0.0.37).
+Latest release: <a href="https://pypi.org/project/contaix/0.0.38/">0.0.38</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout 53e6c9c19701ba222f6ffe40f757e972beacc043
+git checkout e0e79dc4ae671062013e8d3d5d29a4c44c2af521
 pip install "epythet==0.2.25"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

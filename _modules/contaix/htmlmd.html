@@ -283,6 +283,8 @@
 <span class="n">DFLT_MAX_DEPTH</span> <span class="o">=</span> <span class="mi">100</span>
 <span class="c1">#: ceiling for ``colspan`` / ``rowspan``</span>
 <span class="n">DFLT_MAX_SPAN</span> <span class="o">=</span> <span class="mi">100</span>
+<span class="c1">#: longest html (in characters) :func:`sanitize_html` takes by default: about 20 MB</span>
+<span class="n">DFLT_MAX_CHARS</span> <span class="o">=</span> <span class="mi">20_000_000</span>
 
 <span class="n">ALLOWED_TAGS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
     <span class="s2">"a abbr article aside b blockquote br caption cite code dd del details div dl dt em "</span>
@@ -316,11 +318,7 @@
 <span class="c1">#: characters (but a tab and a line end), zero-width and bidi-control characters, the byte</span>
 <span class="c1">#: order mark, and the invisible "tag" characters (U+E0000 block, which can carry a hidden</span>
 <span class="c1">#: message). The zero-width joiner and non-joiner stay: some scripts need them.</span>
-<span class="n">_INVISIBLE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
-    <span class="s2">"[</span><span class="se">\x00</span><span class="s2">-</span><span class="se">\x08\x0b\x0c\x0e</span><span class="s2">-</span><span class="se">\x1f\x7f</span><span class="s2">-</span><span class="se">\x9f</span><span class="s2">"</span>
-    <span class="s2">"­؜᠎​‎‏‪-‮⁠-⁤⁦-⁯﻿"</span>
-    <span class="s2">"</span><span class="se">\U000e0000</span><span class="s2">-</span><span class="se">\U000e007f</span><span class="s2">]"</span>
-<span class="p">)</span>
+<span class="n">_INVISIBLE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s2">"[</span><span class="se">\x00</span><span class="s2">-</span><span class="se">\x08\x0b\x0c\x0e</span><span class="s2">-</span><span class="se">\x1f\x7f</span><span class="s2">-</span><span class="se">\x9f</span><span class="s2">­؜᠎​‎‏‪-‮⁠-⁤⁦-⁯﻿</span><span class="se">\U000e0000</span><span class="s2">-</span><span class="se">\U000e007f</span><span class="s2">]"</span><span class="p">)</span>
 <span class="c1">#: elements a browser does not show whatever their tag</span>
 <span class="n">_HIDING_STYLE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
     <span class="sa">r</span><span class="s2">"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)"</span>
@@ -371,8 +369,14 @@
     <span class="n">rewrite_href</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">max_depth</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_DEPTH</span><span class="p">,</span>
     <span class="n">max_span</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_SPAN</span><span class="p">,</span>
+    <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The content of an html page as a safe fragment: structure and words, nothing live.</span>
+
+<span class="sd">    A page longer than ``max_chars`` (default :data:`DFLT_MAX_CHARS`; ``None`` for no limit)</span>
+<span class="sd">    raises ``ValueError`` before anything is parsed: the cost of parsing untrusted html grows</span>
+<span class="sd">    with its size (a tag with a million attributes cost 800 MB), so the limit is the caller's</span>
+<span class="sd">    to set, not a silent truncation.</span>
 
 <span class="sd">    Only :data:`ALLOWED_TAGS` survive, with a few plain attributes (:data:`KEEP_ATTRS`):</span>
 <span class="sd">    no script, style, frame, form, event handler, ``class`` or ``id``. A link keeps only an</span>
@@ -390,10 +394,17 @@
 <span class="sd">    &gt;&gt;&gt; sanitize_html('&lt;img src="http://e/x.png" alt="a cat"&gt;')</span>
 <span class="sd">    'a cat'</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">max_chars</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">max_chars</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"the html is </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> characters, over the limit of </span><span class="si">{</span><span class="n">max_chars</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> "</span>
+            <span class="s2">"(max_chars=None lifts it): untrusted html is not parsed past it"</span>
+        <span class="p">)</span>
     <span class="n">out</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">open_tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">skip</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># the dropped elements we are inside</span>
-    <span class="n">double_escaped</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># `&lt;!--&lt;script&gt;` seen inside a dropped script: one end tag to ignore</span>
+    <span class="n">double_escaped</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span>
+        <span class="nb">int</span>
+    <span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># `&lt;!--&lt;script&gt;` seen inside a dropped script: one end tag to ignore</span>
 
     <span class="k">class</span><span class="w"> </span><span class="nc">Cleaner</span><span class="p">(</span><span class="n">HTMLParser</span><span class="p">):</span>
         <span class="k">def</span><span class="w"> </span><span class="nf">handle_starttag</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tag</span><span class="p">,</span> <span class="n">attrs</span><span class="p">):</span>
@@ -472,7 +483,9 @@
             <span class="k">if</span> <span class="n">skip</span><span class="p">:</span>
                 <span class="c1"># a browser reads `&lt;!--&lt;script&gt;` inside a script as the start of a nested one:</span>
                 <span class="c1"># its next `&lt;/script&gt;` does not end the element; the stdlib parser's does</span>
-                <span class="k">if</span> <span class="n">skip</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"script"</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"&lt;!--[\s\S]*&lt;script"</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">skip</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"script"</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span>
+                    <span class="sa">r</span><span class="s2">"&lt;!--[\s\S]*&lt;script"</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span>
+                <span class="p">):</span>
                     <span class="n">double_escaped</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
                 <span class="k">return</span>
             <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">_visible</span><span class="p">(</span><span class="n">data</span><span class="p">),</span> <span class="n">quote</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
@@ -603,7 +616,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=301b7c57"></script>
+</div><script src="../../_static/documentation_options.js?v=926c8d10"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
