@@ -33,6 +33,8 @@ __all__ = ["html_to_clean_markdown", "sanitize_html"]
 DFLT_MAX_DEPTH = 100
 #: ceiling for ``colspan`` / ``rowspan``
 DFLT_MAX_SPAN = 100
+#: longest html (in characters) :func:`sanitize_html` takes by default: about 20 MB
+DFLT_MAX_CHARS = 20_000_000
 
 ALLOWED_TAGS = frozenset(
     "a abbr article aside b blockquote br caption cite code dd del details div dl dt em "
@@ -115,8 +117,14 @@ def sanitize_html(
     rewrite_href: Callable[[str], str | None] | None = None,
     max_depth: int = DFLT_MAX_DEPTH,
     max_span: int = DFLT_MAX_SPAN,
+    max_chars: int | None = DFLT_MAX_CHARS,
 ) -> str:
     """The content of an html page as a safe fragment: structure and words, nothing live.
+
+    A page longer than ``max_chars`` (default :data:`DFLT_MAX_CHARS`; ``None`` for no limit)
+    raises ``ValueError`` before anything is parsed: the cost of parsing untrusted html grows
+    with its size (a tag with a million attributes cost 800 MB), so the limit is the caller's
+    to set, not a silent truncation.
 
     Only :data:`ALLOWED_TAGS` survive, with a few plain attributes (:data:`KEEP_ATTRS`):
     no script, style, frame, form, event handler, ``class`` or ``id``. A link keeps only an
@@ -134,6 +142,11 @@ def sanitize_html(
     >>> sanitize_html('<img src="http://e/x.png" alt="a cat">')
     'a cat'
     """
+    if max_chars is not None and len(text) > max_chars:
+        raise ValueError(
+            f"the html is {len(text):,} characters, over the limit of {max_chars:,} "
+            "(max_chars=None lifts it): untrusted html is not parsed past it"
+        )
     out: list[str] = []
     open_tags: list[str] = []
     skip: list[str] = []  # the dropped elements we are inside
