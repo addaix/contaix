@@ -271,7 +271,11 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">html.parser</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTMLParser</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlsplit</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">scraped.html_markdown</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTML_TO_MARKDOWN_DEFAULTS</span><span class="p">,</span> <span class="n">html_to_markdown_str</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scraped.html_markdown</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">HTML_TO_MARKDOWN_DEFAULTS</span><span class="p">,</span>
+    <span class="n">html_to_markdown_str</span><span class="p">,</span>
+    <span class="n">narrow_text_escape</span><span class="p">,</span>
+<span class="p">)</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"html_to_clean_markdown"</span><span class="p">,</span> <span class="s2">"sanitize_html"</span><span class="p">]</span>
 
@@ -366,6 +370,10 @@
                 <span class="k">return</span>
             <span class="k">if</span> <span class="n">tag</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ALLOWED_TAGS</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">open_tags</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">max_depth</span><span class="p">:</span>
                 <span class="k">return</span>  <span class="c1"># unwrapped: its content stays</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">tag</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"td"</span><span class="p">,</span> <span class="s2">"th"</span><span class="p">)</span> <span class="ow">and</span> <span class="s2">"tr"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">open_tags</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span>
+                <span class="n">tag</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"tr"</span><span class="p">,</span> <span class="s2">"thead"</span><span class="p">,</span> <span class="s2">"tbody"</span><span class="p">,</span> <span class="s2">"tfoot"</span><span class="p">)</span> <span class="ow">and</span> <span class="s2">"table"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">open_tags</span>
+            <span class="p">):</span>
+                <span class="k">return</span>  <span class="c1"># a stray cell or row: the parser would not build the table around it</span>
             <span class="n">kept</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">attrs</span><span class="p">)</span>
             <span class="n">parts</span> <span class="o">=</span> <span class="p">[</span><span class="n">tag</span><span class="p">]</span>
             <span class="k">for</span> <span class="n">attr</span> <span class="ow">in</span> <span class="n">KEEP_ATTRS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="p">()):</span>
@@ -383,7 +391,9 @@
                     <span class="n">value</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">()),</span> <span class="n">max_span</span><span class="p">))</span>
                 <span class="k">if</span> <span class="n">attr</span> <span class="o">==</span> <span class="s2">"title"</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="c1"># a blank line would end the markdown paragraph; &lt;&gt; could open html</span>
-                    <span class="n">value</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[&lt;&gt;]"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+                    <span class="c1"># a backslash or a quote would end the title early in a renderer that does</span>
+                    <span class="c1"># not read the converter's \" escape (python-markdown does not)</span>
+                    <span class="n">value</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s1">'[&lt;&gt;</span><span class="se">\\</span><span class="s1">"]'</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
                 <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">attr</span><span class="si">}</span><span class="s1">="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">value</span><span class="p">,</span><span class="w"> </span><span class="n">quote</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="si">}</span><span class="s1">"'</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">tag</span> <span class="o">==</span> <span class="s2">"img"</span><span class="p">:</span>
@@ -456,8 +466,13 @@
 <span class="sd">    sanitize : bool</span>
 <span class="sd">        Pass the html through :func:`sanitize_html` first: use it for untrusted html.</span>
 <span class="sd">        Remote images become their alt text, and only ``http(s)``/``mailto`` links stay.</span>
-<span class="sd">        Text is also escaped (``escape_misc=True`` unless you pass it), so text that merely</span>
-<span class="sd">        *displays* ``&lt;script&gt;`` or ``[x](javascript:..)`` stays literal text in the markdown.</span>
+<span class="sd">        Text is also escaped, so text that merely *displays* ``&lt;script&gt;`` or</span>
+<span class="sd">        ``[x](javascript:..)`` stays literal text in the markdown: by ``scraped``'s</span>
+<span class="sd">        :func:`~scraped.html_markdown.narrow_text_escape` (only ``\\ &lt; &gt; [ ] &amp; ~`` and the</span>
+<span class="sd">        backtick, so prose keeps its ``= + | -``), unless you pass ``text_escape`` (your</span>
+<span class="sd">        own function) or ``escape_misc`` (markdownify's wider escaping). The escape runs on</span>
+<span class="sd">        the tree that is converted, outside code, and the line starts that no text escape</span>
+<span class="sd">        can cover (lists, headings, fences, tables) are escaped by ``scraped`` as well.</span>
 <span class="sd">    **markdownify_options</span>
 <span class="sd">        Options for ``markdownify.MarkdownConverter``, overriding</span>
 <span class="sd">        :data:`HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise ``TypeError``</span>
@@ -483,7 +498,13 @@
         <span class="n">html</span> <span class="o">=</span> <span class="n">sanitize_html</span><span class="p">(</span><span class="n">html</span><span class="p">)</span>
         <span class="c1"># Text nodes are decoded to plain text by the converter: escape their markdown and</span>
         <span class="c1"># html syntax so entity-escaped tags and ``[x](javascript:..)`` stay literal text.</span>
-        <span class="n">markdownify_options</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"escape_misc"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
+        <span class="c1"># Whoever passes escape_misc or their own text_escape owns the escaping.</span>
+        <span class="k">if</span> <span class="n">markdownify_options</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"clean"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">False</span><span class="p">:</span>
+            <span class="c1"># the narrow escape needs scraped's cleaning passes: without them, the wide one</span>
+            <span class="n">markdownify_options</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"escape_misc"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
+        <span class="k">if</span> <span class="s2">"escape_misc"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">markdownify_options</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">markdownify_options</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"text_escape"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># None means "the default", not "none"</span>
+                <span class="n">markdownify_options</span><span class="p">[</span><span class="s2">"text_escape"</span><span class="p">]</span> <span class="o">=</span> <span class="n">narrow_text_escape</span>
     <span class="k">return</span> <span class="n">html_to_markdown_str</span><span class="p">(</span>
         <span class="n">html</span><span class="p">,</span>
         <span class="n">ignore_images</span><span class="o">=</span><span class="n">ignore_images</span><span class="p">,</span>
@@ -520,7 +541,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=b9ea92da"></script>
+</div><script src="../../_static/documentation_options.js?v=995b0831"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

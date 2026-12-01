@@ -39,8 +39,13 @@ A thin wrapper over `scraped.html_markdown.html_to_markdown_str()` (with the
   * **include_links** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – Whether to include hyperlinks in output (`False` keeps the link text only).
   * **sanitize** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – Pass the html through [`sanitize_html()`](#contaix.htmlmd.sanitize_html) first: use it for untrusted html.
     Remote images become their alt text, and only `http(s)`/`mailto` links stay.
-    Text is also escaped (`escape_misc=True` unless you pass it), so text that merely
-    *displays* `<script>` or `[x](javascript:..)` stays literal text in the markdown.
+    Text is also escaped, so text that merely *displays* `<script>` or
+    `[x](javascript:..)` stays literal text in the markdown: by `scraped`’s
+    `narrow_text_escape()` (only `\ < > [ ] & ~` and the
+    backtick, so prose keeps its `= + | -`), unless you pass `text_escape` (your
+    own function) or `escape_misc` (markdownify’s wider escaping). The escape runs on
+    the tree that is converted, outside code, and the line starts that no text escape
+    can cover (lists, headings, fences, tables) are escaped by `scraped` as well.
   * **\*\*markdownify_options** – Options for `markdownify.MarkdownConverter`, overriding
     `HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise `TypeError`
     (`MarkdownConverter` would silently ignore them), in particular the

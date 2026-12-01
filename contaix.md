@@ -1,4 +1,4 @@
-> built 2026-11-30 22:27 UTC from 04c5dfb (main) · contaix 0.0.35. Details: build_info.json
+> built 2026-12-01 07:21 UTC from 6e1e053 (main) · contaix 0.0.36. Details: build_info.json
 
 # index.html.md
 
@@ -701,8 +701,13 @@ A thin wrapper over `scraped.html_markdown.html_to_markdown_str()` (with the
   * **include_links** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – Whether to include hyperlinks in output (`False` keeps the link text only).
   * **sanitize** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – Pass the html through [`sanitize_html()`](_autosummary/contaix.htmlmd.html.md#contaix.htmlmd.sanitize_html) first: use it for untrusted html.
     Remote images become their alt text, and only `http(s)`/`mailto` links stay.
-    Text is also escaped (`escape_misc=True` unless you pass it), so text that merely
-    *displays* `<script>` or `[x](javascript:..)` stays literal text in the markdown.
+    Text is also escaped, so text that merely *displays* `<script>` or
+    `[x](javascript:..)` stays literal text in the markdown: by `scraped`’s
+    `narrow_text_escape()` (only `\ < > [ ] & ~` and the
+    backtick, so prose keeps its `= + | -`), unless you pass `text_escape` (your
+    own function) or `escape_misc` (markdownify’s wider escaping). The escape runs on
+    the tree that is converted, outside code, and the line starts that no text escape
+    can cover (lists, headings, fences, tables) are escaped by `scraped` as well.
   * **\*\*markdownify_options** – Options for `markdownify.MarkdownConverter`, overriding
     `HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise `TypeError`
     (`MarkdownConverter` would silently ignore them), in particular the
@@ -1405,18 +1410,16 @@ Convert a URL to a filesystem-safe cache key.
 
 # About this build
 
-This documentation was built on **2026-11-30 22:27 UTC** from commit <a href="https://github.com/addaix/contaix/commit/04c5dfb025ec850a2194089ff4a4c17cb5d168a8"><code>04c5dfb</code></a> on branch <code>main</code>, for **contaix 0.0.35** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-01 07:21 UTC** from commit <a href="https://github.com/addaix/contaix/commit/6e1e05340713279a58c874c9c7b8a70f928a31c8"><code>6e1e053</code></a> on branch <code>main</code>, for **contaix 0.0.36** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.35) is behind the latest release on PyPI (0.0.36): `pip install contaix` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/contaix/commit/04c5dfb025ec850a2194089ff4a4c17cb5d168a8"><code>04c5dfb025ec850a2194089ff4a4c17cb5d168a8</code></a> |
+| Commit              | <a href="https://github.com/addaix/contaix/commit/6e1e05340713279a58c874c9c7b8a70f928a31c8"><code>6e1e05340713279a58c874c9c7b8a70f928a31c8</code></a> |
 | Branch              | <code>main</code>                                                                                                                                     |
 | Tags at this commit | none                                                                                                                                                  |
 | Working tree        | clean                                                                                                                                                 |
@@ -1427,9 +1430,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/contaix</code>                                                                |
-| Run          | <a href="https://github.com/addaix/contaix/actions/runs/46526831457">46526831457</a>       |
+| Run          | <a href="https://github.com/addaix/contaix/actions/runs/46597323854">46597323854</a>       |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>04c5dfb025ec850a2194089ff4a4c17cb5d168a8</code> (in the history of the built commit) |
+| Event commit | <code>6e1e05340713279a58c874c9c7b8a70f928a31c8</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1454,13 +1457,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.36/">0.0.36</a>, newer than the documented version (0.0.35).
+Latest release: <a href="https://pypi.org/project/contaix/0.0.36/">0.0.36</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout 04c5dfb025ec850a2194089ff4a4c17cb5d168a8
+git checkout 6e1e05340713279a58c874c9c7b8a70f928a31c8
 pip install "epythet==0.2.25"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
