@@ -21,7 +21,11 @@ from collections.abc import Callable
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
-from scraped.html_markdown import HTML_TO_MARKDOWN_DEFAULTS, html_to_markdown_str
+from scraped.html_markdown import (
+    HTML_TO_MARKDOWN_DEFAULTS,
+    html_to_markdown_str,
+    narrow_text_escape,
+)
 
 __all__ = ["html_to_clean_markdown", "sanitize_html"]
 
@@ -114,6 +118,10 @@ def sanitize_html(
                 return
             if tag not in ALLOWED_TAGS or len(open_tags) >= max_depth:
                 return  # unwrapped: its content stays
+            if (tag in ("td", "th") and "tr" not in open_tags) or (
+                tag in ("tr", "thead", "tbody", "tfoot") and "table" not in open_tags
+            ):
+                return  # a stray cell or row: the parser would not build the table around it
             kept = dict(attrs)
             parts = [tag]
             for attr in KEEP_ATTRS.get(tag, ()):
@@ -131,7 +139,9 @@ def sanitize_html(
                     value = str(min(int(value.strip()), max_span))
                 if attr == "title" and value is not None:
                     # a blank line would end the markdown paragraph; <> could open html
-                    value = " ".join(re.sub(r"[<>]", "", value).split())
+                    # a backslash or a quote would end the title early in a renderer that does
+                    # not read the converter's \" escape (python-markdown does not)
+                    value = " ".join(re.sub(r'[<>\\"]', "", value).split())
                 if value is not None:
                     parts.append(f'{attr}="{html.escape(value, quote=True)}"')
             if tag == "img":
@@ -201,8 +211,13 @@ def html_to_clean_markdown(
     sanitize : bool
         Pass the html through :func:`sanitize_html` first: use it for untrusted html.
         Remote images become their alt text, and only ``http(s)``/``mailto`` links stay.
-        Text is also escaped (``escape_misc=True`` unless you pass it), so text that merely
-        *displays* ``<script>`` or ``[x](javascript:..)`` stays literal text in the markdown.
+        Text is also escaped, so text that merely *displays* ``<script>`` or
+        ``[x](javascript:..)`` stays literal text in the markdown: by ``scraped``'s
+        :func:`~scraped.html_markdown.narrow_text_escape` (only ``\\ < > [ ] & ~`` and the
+        backtick, so prose keeps its ``= + | -``), unless you pass ``text_escape`` (your
+        own function) or ``escape_misc`` (markdownify's wider escaping). The escape runs on
+        the tree that is converted, outside code, and the line starts that no text escape
+        can cover (lists, headings, fences, tables) are escaped by ``scraped`` as well.
     **markdownify_options
         Options for ``markdownify.MarkdownConverter``, overriding
         :data:`HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise ``TypeError``
@@ -228,7 +243,13 @@ def html_to_clean_markdown(
         html = sanitize_html(html)
         # Text nodes are decoded to plain text by the converter: escape their markdown and
         # html syntax so entity-escaped tags and ``[x](javascript:..)`` stay literal text.
-        markdownify_options.setdefault("escape_misc", True)
+        # Whoever passes escape_misc or their own text_escape owns the escaping.
+        if markdownify_options.get("clean") is False:
+            # the narrow escape needs scraped's cleaning passes: without them, the wide one
+            markdownify_options.setdefault("escape_misc", True)
+        if "escape_misc" not in markdownify_options:
+            if markdownify_options.get("text_escape") is None:  # None means "the default", not "none"
+                markdownify_options["text_escape"] = narrow_text_escape
     return html_to_markdown_str(
         html,
         ignore_images=ignore_images,
