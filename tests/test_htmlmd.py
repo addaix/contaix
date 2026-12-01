@@ -122,6 +122,34 @@ def test_sanitize_lets_the_caller_choose_the_escape():
     assert html_to_clean_markdown("<p>a [b] = c</p>", sanitize=True, escape_misc=True) == "a \\[b\\] \\= c"
 
 
+def test_sanitize_a_stray_cell_cannot_open_a_heading_list_or_table():
+    markdown = pytest.importorskip("markdown")
+    for html in (
+        "<table><td># x</td></table>",
+        "<td>- x</td>",
+        "<th># x</th>",
+        "<td>a</td><td>b</td><br><td>---</td><td>---</td>",
+    ):
+        shown = markdown.markdown(html_to_clean_markdown(html, sanitize=True), extensions=["tables"])
+        assert not any(tag in shown for tag in ("<h1", "<li", "<table")), (html, shown)
+    real = html_to_clean_markdown("<table><tr><th>a</th></tr><tr><td>b</td></tr></table>", sanitize=True)
+    assert "| a |" in real and "| b |" in real  # a real table is still a table
+
+
+def test_sanitize_a_backslash_in_a_title_cannot_end_it_early():
+    markdown = pytest.importorskip("markdown")
+    html = "<a href='http://u' title='x\\\" ) [z](javascript:alert(1)) \"'>t</a>"
+    shown = markdown.markdown(html_to_clean_markdown(html, sanitize=True))
+    assert 'href="javascript' not in shown and shown.count("<a ") == 1  # one link; the rest stays inside its title
+
+
+def test_sanitize_escaping_cannot_be_switched_off_by_none_and_falls_back_without_cleaning():
+    out = html_to_clean_markdown("<p>&lt;b&gt; [a]</p>", sanitize=True, text_escape=None)
+    assert out == "\\<b\\> \\[a\\]"
+    wide = html_to_clean_markdown("<p>&lt;b&gt; [a] = c</p>", sanitize=True, clean=False)
+    assert wide == "\\<b\\> \\[a\\] \\= c"  # escape_misc, since the narrow escape needs the cleaning passes
+
+
 def test_sanitize_title_and_href_cannot_break_out_of_the_link():
     for h in [
         '<a href="http://a" title="x&#10;&#10;<script>alert(1)</script>">t</a>',

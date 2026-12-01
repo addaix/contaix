@@ -118,6 +118,10 @@ def sanitize_html(
                 return
             if tag not in ALLOWED_TAGS or len(open_tags) >= max_depth:
                 return  # unwrapped: its content stays
+            if (tag in ("td", "th") and "tr" not in open_tags) or (
+                tag in ("tr", "thead", "tbody", "tfoot") and "table" not in open_tags
+            ):
+                return  # a stray cell or row: the parser would not build the table around it
             kept = dict(attrs)
             parts = [tag]
             for attr in KEEP_ATTRS.get(tag, ()):
@@ -135,7 +139,8 @@ def sanitize_html(
                     value = str(min(int(value.strip()), max_span))
                 if attr == "title" and value is not None:
                     # a blank line would end the markdown paragraph; <> could open html
-                    value = " ".join(re.sub(r"[<>]", "", value).split())
+                    # a backslash would escape the converter's own \" and end the title early
+                    value = " ".join(re.sub(r"[<>\\]", "", value).split())
                 if value is not None:
                     parts.append(f'{attr}="{html.escape(value, quote=True)}"')
             if tag == "img":
@@ -238,8 +243,12 @@ def html_to_clean_markdown(
         # Text nodes are decoded to plain text by the converter: escape their markdown and
         # html syntax so entity-escaped tags and ``[x](javascript:..)`` stay literal text.
         # Whoever passes escape_misc or their own text_escape owns the escaping.
+        if markdownify_options.get("clean") is False:
+            # the narrow escape needs scraped's cleaning passes: without them, the wide one
+            markdownify_options.setdefault("escape_misc", True)
         if "escape_misc" not in markdownify_options:
-            markdownify_options.setdefault("text_escape", narrow_text_escape)
+            if markdownify_options.get("text_escape") is None:  # None means "the default", not "none"
+                markdownify_options["text_escape"] = narrow_text_escape
     return html_to_markdown_str(
         html,
         ignore_images=ignore_images,
