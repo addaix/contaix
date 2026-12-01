@@ -248,7 +248,9 @@ def html_to_clean_markdown(
             # the narrow escape needs scraped's cleaning passes: without them, the wide one
             markdownify_options.setdefault("escape_misc", True)
         if "escape_misc" not in markdownify_options:
-            if markdownify_options.get("text_escape") is None:  # None means "the default", not "none"
+            if (
+                markdownify_options.get("text_escape") is None
+            ):  # None means "the default", not "none"
                 markdownify_options["text_escape"] = narrow_text_escape
     return html_to_markdown_str(
         html,
