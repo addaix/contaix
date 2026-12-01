@@ -21,7 +21,11 @@ from collections.abc import Callable
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
-from scraped.html_markdown import HTML_TO_MARKDOWN_DEFAULTS, html_to_markdown_str
+from scraped.html_markdown import (
+    HTML_TO_MARKDOWN_DEFAULTS,
+    html_to_markdown_str,
+    narrow_text_escape,
+)
 
 __all__ = ["html_to_clean_markdown", "sanitize_html"]
 
@@ -201,8 +205,13 @@ def html_to_clean_markdown(
     sanitize : bool
         Pass the html through :func:`sanitize_html` first: use it for untrusted html.
         Remote images become their alt text, and only ``http(s)``/``mailto`` links stay.
-        Text is also escaped (``escape_misc=True`` unless you pass it), so text that merely
-        *displays* ``<script>`` or ``[x](javascript:..)`` stays literal text in the markdown.
+        Text is also escaped, so text that merely *displays* ``<script>`` or
+        ``[x](javascript:..)`` stays literal text in the markdown: by ``scraped``'s
+        :func:`~scraped.html_markdown.narrow_text_escape` (only ``\\ < > [ ] & ~`` and the
+        backtick, so prose keeps its ``= + | -``), unless you pass ``text_escape`` (your
+        own function) or ``escape_misc`` (markdownify's wider escaping). The escape runs on
+        the tree that is converted, outside code, and the line starts that no text escape
+        can cover (lists, headings, fences, tables) are escaped by ``scraped`` as well.
     **markdownify_options
         Options for ``markdownify.MarkdownConverter``, overriding
         :data:`HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise ``TypeError``
@@ -228,7 +237,9 @@ def html_to_clean_markdown(
         html = sanitize_html(html)
         # Text nodes are decoded to plain text by the converter: escape their markdown and
         # html syntax so entity-escaped tags and ``[x](javascript:..)`` stay literal text.
-        markdownify_options.setdefault("escape_misc", True)
+        # Whoever passes escape_misc or their own text_escape owns the escaping.
+        if "escape_misc" not in markdownify_options:
+            markdownify_options.setdefault("text_escape", narrow_text_escape)
     return html_to_markdown_str(
         html,
         ignore_images=ignore_images,

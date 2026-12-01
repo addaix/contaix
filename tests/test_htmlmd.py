@@ -3,6 +3,8 @@
 import subprocess
 import sys
 
+import pytest
+
 from contaix.htmlmd import html_to_clean_markdown, sanitize_html
 
 
@@ -87,6 +89,37 @@ def test_sanitize_still_emits_real_links_and_lets_callers_override_escaping():
     assert out == "[l](http://a/b)"
     raw = html_to_clean_markdown("<p>&lt;b&gt;</p>", sanitize=True, escape_misc=False)
     assert raw == "<b>"
+
+
+def test_sanitize_escapes_only_what_markdown_acts_on_and_keeps_prose_readable():
+    prose = "<p>a=b + c | d - e; 1.5 x [y] &amp; `z`</p>"
+    narrow = html_to_clean_markdown(prose, sanitize=True)
+    assert narrow == "a=b + c | d - e; 1.5 x \\[y\\] \\& \\`z\\`"
+    assert len(narrow) < len(html_to_clean_markdown(prose, sanitize=True, escape_misc=True))
+
+
+def test_sanitize_text_stays_text_where_a_sanitiser_alone_could_not_tell():
+    """lxml closes <pre> at a list or table, and a ``~~~`` line would swallow the next fence (scraped#41)."""
+    import markdown  # a dependency of contaix: render the markdown back to html and look for live parts
+
+    live = ("<img", "<script", "<a ", "<h1", "<h2", "<hr")  # a list of escaped text is inert
+    for html in (
+        "<pre><ul><li>&lt;img src=x onerror=alert(1)&gt;</li></ul></pre>",
+        "<pre><dl><dd>[x](javascript:alert(1))</dd></dl></pre>",
+        "<p>~~~</p><pre>~~~\n&lt;img src=x onerror=alert(1)&gt;\n</pre>",
+        "<ruby>a<rt>&lt;img src=x onerror=alert(1)&gt;</rt></ruby>",
+        "<template>&lt;img src=x onerror=alert(1)&gt;</template>",
+        "<p>x</p><cite># Owned</cite>",
+    ):
+        out = html_to_clean_markdown(html, sanitize=True)
+        shown = markdown.markdown(out, extensions=["fenced_code", "tables"])
+        # a fenced block of the page's own <pre> is code: its text is escaped by the renderer
+        assert not any(part in shown.replace("<code>", "").replace("&lt;img", "") for part in live), (html, out, shown)
+
+
+def test_sanitize_lets_the_caller_choose_the_escape():
+    assert html_to_clean_markdown("<p>a [b] = c</p>", sanitize=True, text_escape=str.upper) == "A [B] = C"
+    assert html_to_clean_markdown("<p>a [b] = c</p>", sanitize=True, escape_misc=True) == "a \\[b\\] \\= c"
 
 
 def test_sanitize_title_and_href_cannot_break_out_of_the_link():
