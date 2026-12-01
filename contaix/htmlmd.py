@@ -139,8 +139,9 @@ def sanitize_html(
                     value = str(min(int(value.strip()), max_span))
                 if attr == "title" and value is not None:
                     # a blank line would end the markdown paragraph; <> could open html
-                    # a backslash would escape the converter's own \" and end the title early
-                    value = " ".join(re.sub(r"[<>\\]", "", value).split())
+                    # a backslash or a quote would end the title early in a renderer that does
+                    # not read the converter's \" escape (python-markdown does not)
+                    value = " ".join(re.sub(r'[<>\\"]', "", value).split())
                 if value is not None:
                     parts.append(f'{attr}="{html.escape(value, quote=True)}"')
             if tag == "img":
