@@ -87,8 +87,11 @@ def test_sanitize_keeps_displayed_script_and_js_links_as_text():
 def test_sanitize_still_emits_real_links_and_lets_callers_override_escaping():
     out = html_to_clean_markdown('<p><a href="http://a/b">l</a></p>', sanitize=True)
     assert out == "[l](http://a/b)"
+    # escape_misc=False is not "no escaping" on html that cannot be trusted: it is not markdownify's choice
     raw = html_to_clean_markdown("<p>&lt;b&gt;</p>", sanitize=True, escape_misc=False)
-    assert raw == "<b>"
+    assert raw == "\\<b\\>"
+    # a caller who really wants none passes their own function
+    assert html_to_clean_markdown("<p>&lt;b&gt;</p>", sanitize=True, text_escape=str) == "<b>"
 
 
 def test_sanitize_escapes_only_what_markdown_acts_on_and_keeps_prose_readable():

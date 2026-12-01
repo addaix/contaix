@@ -46,7 +46,7 @@ VOID_TAGS = frozenset(
 #: elements dropped together with everything inside them
 DROPPED_TAGS = frozenset(
     "script style head title noscript template iframe object embed svg math "
-    "canvas audio video applet frame frameset".split()
+    "canvas audio video applet frame frameset noembed noframes".split()
 )
 SAFE_LINK_SCHEMES = ("http", "https", "mailto")
 KEEP_ATTRS = {
@@ -62,8 +62,46 @@ KEEP_ATTRS = {
 _UNSAFE_URL_CHARS = re.compile(r"[\x00-\x20\x7f<>\"`\\]")
 
 
+#: characters nobody means to show a reader and an agent should not be handed: control
+#: characters (but a tab and a line end), zero-width and bidi-control characters, the byte
+#: order mark, and the invisible "tag" characters (U+E0000 block, which can carry a hidden
+#: message). The zero-width joiner and non-joiner stay: some scripts need them.
+_INVISIBLE = re.compile(
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
+    "­؜᠎​‎‏‪-‮⁠-⁤⁦-⁯﻿"
+    "\U000e0000-\U000e007f]"
+)
+#: elements a browser does not show whatever their tag
+_HIDING_STYLE = re.compile(
+    r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)"
+    r"|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)",
+    re.IGNORECASE,
+)
+#: the tags that may stand in a ``<head>``: any other one ends it (a browser does the same)
+_HEAD_TAGS = frozenset("title meta link style script base noscript template".split())
+
+
+def _visible(text: str) -> str:
+    return _INVISIBLE.sub("", text)
+
+
+def _is_hidden(attrs) -> bool:
+    """Whether the attributes say a browser does not show the element (``hidden``, ``aria-hidden``, an inline style)."""
+    found = {k: (v or "") for k, v in attrs}
+    return (
+        "hidden" in found
+        or found.get("aria-hidden", "").strip().lower() == "true"
+        or bool(_HIDING_STYLE.search(found.get("style", "")))
+    )
+
+
+def _plain(value: str) -> str:
+    """Text for a place inside markdown syntax (a title, alt text): one line, nothing that opens or closes anything."""
+    return " ".join(re.sub(r'[<>\\"\[\]]', "", _visible(value)).split())
+
+
 def _safe_link(value: str | None) -> bool:
-    if not value:
+    if not value or not isinstance(value, str):
         return False
     value = value.strip()
     if _UNSAFE_URL_CHARS.search(value):
@@ -103,16 +141,19 @@ def sanitize_html(
     out: list[str] = []
     open_tags: list[str] = []
     skip: list[str] = []  # the dropped elements we are inside
+    double_escaped: list[int] = []  # `<!--<script>` seen inside a dropped script: one end tag to ignore
 
     class Cleaner(HTMLParser):
         def handle_starttag(self, tag, attrs):
             if tag == "body" and skip and skip[0] in ("head", "title"):
                 skip.clear()  # </head> or </title> was left out: the body starts here
+            if skip and skip[0] == "head" and tag not in _HEAD_TAGS:
+                skip.clear()  # an element of the body ends a head that was left open
             if skip:
                 if tag == skip[-1]:
                     skip.append(tag)
                 return
-            if tag in DROPPED_TAGS:
+            if tag in DROPPED_TAGS or _is_hidden(attrs):
                 if tag not in VOID_TAGS:
                     skip.append(tag)
                 return
@@ -137,18 +178,24 @@ def sanitize_html(
                     if not (value or "").strip().isdigit():
                         continue
                     value = str(min(int(value.strip()), max_span))
-                if attr == "title" and value is not None:
-                    # a blank line would end the markdown paragraph; <> could open html
-                    # a backslash or a quote would end the title early in a renderer that does
-                    # not read the converter's \" escape (python-markdown does not)
-                    value = " ".join(re.sub(r'[<>\\"]', "", value).split())
+                if attr in ("title", "alt") and value is not None:
+                    # a blank line would end the markdown paragraph; <> could open html; a
+                    # backslash or a quote would end a title early in a renderer that does not
+                    # read the converter's \" escape (python-markdown does not); [] end alt text
+                    value = _plain(value)
                 if value is not None:
                     parts.append(f'{attr}="{html.escape(value, quote=True)}"')
             if tag == "img":
                 shown = rewrite_src(kept.get("src") or "")
-                if shown is None:
-                    out.append(html.escape(kept.get("alt") or ""))
+                if shown is None or not isinstance(shown, str) or not shown.strip():
+                    out.append(html.escape(_visible(kept.get("alt") or "")))
                     return
+                # the address is written into ![alt](src): nothing in it may end it early
+                shown = re.sub(
+                    r"[ ()'\"<>`\\\x00-\x20\x7f]",
+                    lambda m: f"%{ord(m.group()):02X}",
+                    shown.strip(),
+                )
                 parts.append(f'src="{html.escape(shown, quote=True)}"')
             out.append(f"<{' '.join(parts)}>")
             if tag not in VOID_TAGS:
@@ -157,7 +204,10 @@ def sanitize_html(
         def handle_endtag(self, tag):
             if skip:
                 if tag == skip[-1]:
-                    skip.pop()
+                    if tag == "script" and double_escaped:
+                        double_escaped.pop()  # `<!--<script>` in a script: this end tag does not close it
+                    else:
+                        skip.pop()
                 return
             if tag in ALLOWED_TAGS and tag not in VOID_TAGS and tag in open_tags:
                 while open_tags:
@@ -167,12 +217,19 @@ def sanitize_html(
                         break
 
         def handle_data(self, data):
-            if not skip:
-                out.append(html.escape(data, quote=False))
+            if skip:
+                # a browser reads `<!--<script>` inside a script as the start of a nested one:
+                # its next `</script>` does not end the element; the stdlib parser's does
+                if skip[-1] == "script" and re.search(r"<!--[\s\S]*<script", data, re.I):
+                    double_escaped.append(1)
+                return
+            out.append(html.escape(_visible(data), quote=False))
 
         def handle_startendtag(self, tag, attrs):
+            # a browser ignores the slash of `<script/>` or `<b/>`: it is a start tag
+            # (only void elements and svg/math close themselves)
             self.handle_starttag(tag, attrs)
-            if tag not in VOID_TAGS:
+            if tag in VOID_TAGS or tag in ("svg", "math"):
                 self.handle_endtag(tag)
 
     cleaner = Cleaner(convert_charrefs=True)
@@ -247,11 +304,14 @@ def html_to_clean_markdown(
         if markdownify_options.get("clean") is False:
             # the narrow escape needs scraped's cleaning passes: without them, the wide one
             markdownify_options.setdefault("escape_misc", True)
-        if "escape_misc" not in markdownify_options:
-            if (
-                markdownify_options.get("text_escape") is None
-            ):  # None means "the default", not "none"
-                markdownify_options["text_escape"] = narrow_text_escape
+        # Only a real choice replaces the narrow escape: a truthy ``escape_misc`` or a
+        # function as ``text_escape``. ``escape_misc=False`` or ``text_escape=None`` mean
+        # "not that one", never "no escaping" on html that cannot be trusted.
+        if not markdownify_options.get("escape_misc") and not callable(
+            markdownify_options.get("text_escape")
+        ):
+            markdownify_options.pop("escape_misc", None)
+            markdownify_options["text_escape"] = narrow_text_escape
     return html_to_markdown_str(
         html,
         ignore_images=ignore_images,
