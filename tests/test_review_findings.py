@@ -99,5 +99,17 @@ def test_sibling_heavy_pages_convert_in_linear_time(shape):
     assert large < 9 * max(small, 0.05), (small, large)
 
 
+def test_untrusted_html_over_the_size_limit_is_refused_before_it_is_parsed():
+    big = "<p>" + "x" * 1000 + "</p>"
+    with pytest.raises(ValueError, match="over the limit"):
+        sanitize_html(big, max_chars=500)
+    assert sanitize_html(big, max_chars=None).startswith("<p>")  # lifted by the caller
+    assert sanitize_html(big).startswith("<p>")  # the default limit is far above a page
+    from contaix.htmlmd import DFLT_MAX_CHARS
+
+    with pytest.raises(ValueError):
+        sanitize_html("a" * (DFLT_MAX_CHARS + 1))
+
+
 def test_a_head_without_its_end_tag_does_not_swallow_the_page():
     assert "BODY" in sanitize_html("<head><title>t</title><p>BODY</p>")
