@@ -33,6 +33,8 @@ __all__ = ["html_to_clean_markdown", "sanitize_html"]
 DFLT_MAX_DEPTH = 100
 #: ceiling for ``colspan`` / ``rowspan``
 DFLT_MAX_SPAN = 100
+#: most attributes one tag may carry in :func:`sanitize_html`: a real tag has a handful
+DFLT_MAX_ATTRS = 1000
 #: longest html (in characters) :func:`sanitize_html` takes by default: about 20 MB
 DFLT_MAX_CHARS = 20_000_000
 
@@ -79,6 +81,36 @@ _HIDING_STYLE = re.compile(
 _HEAD_TAGS = frozenset("title meta link style script base noscript template".split())
 
 
+#: a tag with ``n`` attributes is at least ``2n`` characters long
+_LONG_TAG = re.compile(r"<[A-Za-z][^<>]{2000,}")
+
+
+def _refuse_attribute_floods(text: str, max_attrs: int) -> None:
+    """Raise ``ValueError`` for a tag that cannot have fewer than about ``max_attrs`` attributes.
+
+    The stdlib parser builds the whole attribute list of a tag (and spends memory in its
+    regex on the way) before anything can count it, so the limit has to be applied to the
+    raw text, before parsing. Only a run too long to be an ordinary tag is looked at; its
+    separators (spaces, tabs, line ends) are counted generously, at ten per attribute, so
+    that a long ``title`` or ``alt`` is not taken for a flood. The exact count is checked
+    again, on the parsed tag, by :func:`sanitize_html`.
+
+    >>> _refuse_attribute_floods("<p " + " ".join("a" * 5000) + ">", 100)
+    Traceback (most recent call last):
+    ...
+    ValueError: a <p> tag has far more attributes than the limit of 100 (max_attrs=None lifts it)
+    >>> _refuse_attribute_floods("<p title='" + "word " * 500 + "'>", 100)
+    """
+    for m in _LONG_TAG.finditer(text):
+        run = m.group()
+        if sum(map(run.count, " \t\n\r\f")) > 10 * max_attrs:
+            tag = re.match(r"<([A-Za-z][^\s/]*)", run)[1].lower()
+            raise ValueError(
+                f"a <{tag}> tag has far more attributes than the limit of {max_attrs:,} "
+                "(max_attrs=None lifts it)"
+            )
+
+
 def _visible(text: str) -> str:
     return _INVISIBLE.sub("", text)
 
@@ -118,13 +150,17 @@ def sanitize_html(
     max_depth: int = DFLT_MAX_DEPTH,
     max_span: int = DFLT_MAX_SPAN,
     max_chars: int | None = DFLT_MAX_CHARS,
+    max_attrs: int | None = DFLT_MAX_ATTRS,
 ) -> str:
     """The content of an html page as a safe fragment: structure and words, nothing live.
 
     A page longer than ``max_chars`` (default :data:`DFLT_MAX_CHARS`; ``None`` for no limit)
     raises ``ValueError`` before anything is parsed: the cost of parsing untrusted html grows
     with its size (a tag with a million attributes cost 800 MB), so the limit is the caller's
-    to set, not a silent truncation.
+    to set, not a silent truncation. For the same reason a tag with more than ``max_attrs``
+    attributes (default :data:`DFLT_MAX_ATTRS`; ``None`` for no limit) raises ``ValueError``:
+    the memory the parser and the cleaner spend on one tag grows with its attribute list
+    (a million attributes cost about half a gigabyte), whatever the page's total size.
 
     Only :data:`ALLOWED_TAGS` survive, with a few plain attributes (:data:`KEEP_ATTRS`):
     no script, style, frame, form, event handler, ``class`` or ``id``. A link keeps only an
@@ -156,6 +192,11 @@ def sanitize_html(
 
     class Cleaner(HTMLParser):
         def handle_starttag(self, tag, attrs):
+            if max_attrs is not None and len(attrs) > max_attrs:
+                raise ValueError(
+                    f"a <{tag}> tag has {len(attrs):,} attributes, over the limit of "
+                    f"{max_attrs:,} (max_attrs=None lifts it)"
+                )
             if tag == "body" and skip and skip[0] in ("head", "title"):
                 skip.clear()  # </head> or </title> was left out: the body starts here
             if skip and skip[0] == "head" and tag not in _HEAD_TAGS:
@@ -245,12 +286,63 @@ def sanitize_html(
             if tag in VOID_TAGS or tag in ("svg", "math"):
                 self.handle_endtag(tag)
 
+    if max_attrs is not None:
+        _refuse_attribute_floods(text, max_attrs)
     cleaner = Cleaner(convert_charrefs=True)
     cleaner.feed(text)
     cleaner.close()
     while open_tags:
         out.append(f"</{open_tags.pop()}>")
     return "".join(out).strip()
+
+
+_LIST_FENCE = re.compile(r"^(?P<indent> +)(?P<fence>`{3,}|~{3,})[^`]*$")
+
+
+def _indent_fences_in_lists(markdown: str) -> str:
+    """Turn a fenced code block that sits inside a list item into an indented one.
+
+    python-markdown's ``fenced_code`` does not nest fences in lists (markdown-it and
+    pandoc do), so the fence markers would show as text there; an indented code block
+    reads as code everywhere. python-markdown reads a list item's content only when it is
+    indented by a multiple of four, so the block is indented to the next multiple of four
+    at or past four beyond the fence (eight for a top-level item): a CommonMark parser
+    then keeps one or two leading spaces in the code, which are harmless. A fence at the
+    left margin is left alone.
+
+    >>> print(_indent_fences_in_lists("* a\\n\\n  ```\\n  x = 1\\n  ```\\n* b"))
+    * a
+    <BLANKLINE>
+          x = 1
+    <BLANKLINE>
+    * b
+    >>> print(_indent_fences_in_lists("```\\nx\\n```"))
+    ```
+    x
+    ```
+    """
+    out: list[str] = []
+    closing = None  # the fence line that ends the block being rewritten
+    indent = code_indent = ""
+    just_closed = False  # python-markdown ends the block only at a blank line
+    for line in markdown.split("\n"):
+        if closing is None:
+            if just_closed and line.strip():
+                out.append("")
+            just_closed = False
+            m = _LIST_FENCE.match(line)
+            if m:
+                indent, closing = m["indent"], m["fence"]
+                code_indent = " " * (4 * -(-(len(indent) + 4) // 4))  # ceil to 4
+                continue
+            out.append(line)
+        elif line.strip() == closing or (
+            line.strip() and set(line.strip()) == {closing[0]} and len(line.strip()) >= len(closing)
+        ):
+            closing, just_closed = None, True
+        else:
+            out.append(f"{code_indent}{line[len(indent):]}" if line.strip() else "")
+    return "\n".join(out)
 
 
 def html_to_clean_markdown(
@@ -325,10 +417,11 @@ def html_to_clean_markdown(
         ):
             markdownify_options.pop("escape_misc", None)
             markdownify_options["text_escape"] = narrow_text_escape
-    return html_to_markdown_str(
+    markdown = html_to_markdown_str(
         html,
         ignore_images=ignore_images,
         include_links=include_links,
         parser="lxml",
         **markdownify_options,
-    ).strip()
+    )
+    return _indent_fences_in_lists(markdown).strip()

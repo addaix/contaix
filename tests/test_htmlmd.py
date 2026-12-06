@@ -168,3 +168,73 @@ def test_sanitize_title_and_href_cannot_break_out_of_the_link():
 def test_sanitize_survives_a_malformed_host():
     out = html_to_clean_markdown('<p><a href="http://[x">t</a> ok</p>', sanitize=True)
     assert out == "t ok"
+
+
+# ------------------------------------------------------------------ pre in a list (#43)
+
+
+def test_a_pre_inside_a_list_item_is_an_indented_code_block():
+    md = html_to_clean_markdown("<ul><li>a<pre>x = 1\ny = 2</pre></li><li>b</li></ul>")
+    assert md == "* a\n\n        x = 1\n        y = 2\n\n* b"
+    assert "```" not in md
+
+
+def test_a_pre_in_a_nested_ordered_list_keeps_its_blank_lines():
+    md = html_to_clean_markdown("<ol><li><p>a</p><pre><code>x\n\nz\n</code></pre></li><li>b</li></ol>")
+    assert "```" not in md
+    assert "\n\n        x\n\n        z\n" in md
+
+
+def test_a_pre_outside_a_list_stays_fenced():
+    assert html_to_clean_markdown("<pre>x = 1</pre>") == "```\nx = 1\n```"
+    assert html_to_clean_markdown("<p>a</p><pre>x</pre>") == "a\n\n```\nx\n```"
+
+
+def test_the_indented_block_renders_as_code_in_python_markdown():
+    markdown = pytest.importorskip("markdown")
+    md = html_to_clean_markdown("<ul><li>a<pre>x = 1</pre></li></ul>", sanitize=True)
+    assert "<pre><code>x = 1" in markdown.markdown(md)
+
+
+# ------------------------------------------------------------- attribute cap (#43)
+
+
+def _flood(n, sep=" "):
+    return "<p " + sep.join(f"a{i}=1" for i in range(n)) + ">x</p>"
+
+
+def test_a_tag_with_a_million_attributes_is_refused_before_it_is_parsed():
+    import resource
+
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    with pytest.raises(ValueError, match="attributes"):
+        sanitize_html(_flood(1_000_000), max_chars=None)
+    grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+    assert grown < 100_000  # kB on Linux: the parser never saw the tag
+
+
+@pytest.mark.parametrize("sep", [" ", "\n", "\t"])
+def test_a_just_over_the_limit_tag_is_refused_whatever_the_separator(sep):
+    with pytest.raises(ValueError, match="1,000"):
+        sanitize_html(_flood(1001, sep))
+
+
+def test_a_tag_at_the_limit_is_kept():
+    assert sanitize_html(_flood(1000)) == "<p>x</p>"
+
+
+def test_valueless_attributes_count_too():
+    with pytest.raises(ValueError, match="attributes"):
+        sanitize_html("<p " + " ".join(f"a{i}" for i in range(5000)) + ">x</p>")
+
+
+def test_max_attrs_is_the_callers_to_set_and_none_lifts_it():
+    with pytest.raises(ValueError):
+        sanitize_html("<p a=1 b=2 c=3>x</p>", max_attrs=2)
+    assert sanitize_html("<p a=1 b=2 c=3>x</p>", max_attrs=3) == "<p>x</p>"
+    assert sanitize_html(_flood(2000), max_attrs=None) == "<p>x</p>"
+
+
+def test_a_long_title_is_not_taken_for_a_flood():
+    title = "word " * 800  # 800 separators, but one attribute
+    assert sanitize_html(f"<a href='http://e/' title='{title}'>t</a>").startswith("<a ")
