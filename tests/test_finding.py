@@ -394,7 +394,7 @@ def test_second_ring_finds_files_sharing_the_vocabulary(tmp_path):
     )
     second = [e for e in manifest if e["ring"] == "second"]
     assert len(second) == 1  # the two identical adjacent files are one content
-    assert Path({p).name for p in second[0]["paths"]} == {
+    assert {Path(p).name for p in second[0]["paths"]} == {
         "adjacent.md",
         "adjacent_copy.md",
     }
@@ -443,5 +443,5 @@ def test_second_ring_skips_noise_dirs_and_takes_seams(tmp_path):
         list_files=lambda roots, *, noise_dirs, max_files: list(texts),
         min_terms=2,
     )
-    assert Path([e["paths"][0]).name for e in entries] == ["far.md"]
+    assert [Path(e["paths"][0]).name for e in entries] == ["far.md"]
     assert set(report["vocabulary"]) == {"sonar", "pings", "hydrophone"}
