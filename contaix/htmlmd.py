@@ -122,21 +122,38 @@ def _safe_link(value: str | None) -> bool:
         return False
 
 
-def html5lib_normalize(text: str) -> str:
+#: elements whose content the HTML5 serializer escapes but the stdlib parser reads as raw
+#: text: their text is spliced into the page as plain text instead
+_RAW_TEXT_TAGS = frozenset("xmp plaintext textarea".split())
+#: html5lib is slow and memory-hungry on hostile input (a 2 MB mis-nested page took seconds
+#: and hundreds of MB): the normalizer's own, much lower, size limit
+DFLT_NORMALIZE_MAX_CHARS = 1_000_000
+
+
+def html5lib_normalize(
+    text: str, *, max_chars: int | None = DFLT_NORMALIZE_MAX_CHARS
+) -> str:
     """Re-read ``text`` the way a browser does (the HTML5 tokenizer and tree builder of
     ``html5lib``) and write it back as html the stdlib parser reads the same way.
 
     The stdlib tokenizer behind :func:`sanitize_html` differs from a browser's in raw-text
     elements, double-escaped scripts and ``title``/``textarea`` handling (and between Python
     patch releases). This closes the class: elements :data:`DROPPED_TAGS` names (script,
-    style, svg, ...) and comments are removed *from the tree*, so no raw-text element reaches
-    the stdlib parser, whose reading of one could differ; what is left is balanced and
-    escaped. ``html5lib`` is optional (the ``html5`` extra of this package): without it this
-    raises ``ImportError``. Pass it as ``sanitize_html(text, normalize=html5lib_normalize)``.
+    style, svg, ...) and comments are removed *from the tree*, and the text of ``xmp``,
+    ``plaintext`` and ``textarea`` becomes plain text, so no raw-text element
+    reaches the stdlib parser, whose reading of one could differ. ``html5lib`` is optional
+    (the ``html5`` extra of this package): without it this raises ``ImportError``. Pass it
+    as ``sanitize_html(text, normalize=html5lib_normalize)``.
 
-    It is bounded by ``sanitize_html``'s ``max_chars`` only: the attribute cap
-    (``max_attrs``) runs on the stdlib pass *after* this one, so a tag with a million
-    attributes is still built by html5lib first.
+    The spec's rules apply, so some content a plain pass keeps is gone (a ``frameset``
+    page has no body, ``<select>`` keeps only options) and some it dropped stays (an HTML
+    element after an ``<svg>`` start tag breaks out of it, as in a browser).
+
+    Limits: html5lib costs far more than the stdlib parser, so a page over ``max_chars``
+    (default :data:`DFLT_NORMALIZE_MAX_CHARS`, ``None`` for no limit) raises ``ValueError``,
+    as does a page too deeply nested for the parser. The attribute cap (``max_attrs``) of
+    ``sanitize_html`` runs on the pass *after* this one, so a tag with a huge attribute
+    list is still built by html5lib first (``max_chars`` bounds it).
 
     >>> html5lib_normalize("<p>a</p><script>x()</script><b>b")  # doctest: +SKIP
     '<html><head></head><body><p>a</p><b>b</b></body></html>'
@@ -147,37 +164,51 @@ def html5lib_normalize(text: str) -> str:
         raise ImportError(
             "html5lib_normalize needs html5lib (the html5 extra of contaix)"
         ) from error
-    root = html5lib.parse(
-        text, treebuilder="etree", namespaceHTMLElements=False, scripting=True
-    )  # scripting on: <noscript> is raw text, as in the browser that runs scripts
+    if max_chars is not None and len(text) > max_chars:
+        raise ValueError(
+            f"the html is {len(text):,} characters, over html5lib_normalize's limit of "
+            f"{max_chars:,} (max_chars=None lifts it)"
+        )
+    try:
+        root = html5lib.parse(
+            text, treebuilder="etree", namespaceHTMLElements=False, scripting=True
+        )  # scripting on: <noscript> is raw text, as in the browser that runs scripts
+        _drop_in_tree(root)
+        return html5lib.serialize(
+            root,
+            tree="etree",
+            omit_optional_tags=False,
+            quote_attr_values="always",
+            minimize_boolean_attributes=False,
+        )
+    except RecursionError as error:
+        raise ValueError(
+            "the html is nested too deeply for html5lib_normalize"
+        ) from error
 
-    def drop(parent) -> None:
+
+def _drop_in_tree(root) -> None:
+    """Remove comments and :data:`DROPPED_TAGS` elements below ``root`` (keeping the text
+    after each), and turn raw-text elements into text. Iterative: depth is not a limit."""
+    stack = [root]
+    while stack:
+        parent = stack.pop()
         kept: list = []
-        carry = (
-            parent.text or ""
-        )  # the tails of removed elements join the text before them
+        text = parent.text or ""
         for child in list(parent):
             name = child.tag.rsplit("}", 1)[-1] if isinstance(child.tag, str) else None
-            if name is None or name in DROPPED_TAGS:  # a comment, or a dropped element
-                tail = child.tail or ""
+            if name is None or name in DROPPED_TAGS or name in _RAW_TEXT_TAGS:
+                inner = "".join(child.itertext()) if name in _RAW_TEXT_TAGS else ""
+                tail = inner + (child.tail or "")
                 if kept:
                     kept[-1].tail = (kept[-1].tail or "") + tail
                 else:
-                    carry += tail
+                    text += tail
                 parent.remove(child)
-                continue
-            drop(child)
-            kept.append(child)
-        parent.text = carry or None
-
-    drop(root)
-    return html5lib.serialize(
-        root,
-        tree="etree",
-        omit_optional_tags=False,
-        quote_attr_values="always",
-        minimize_boolean_attributes=False,
-    )
+            else:
+                kept.append(child)
+        parent.text = text or None
+        stack.extend(kept)
 
 
 def sanitize_html(

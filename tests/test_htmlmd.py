@@ -619,3 +619,43 @@ def test_html5lib_normalize_follows_the_spec_where_the_stdlib_tokenizer_does_not
         sanitize_html(page, normalize=html5lib_normalize)
         == "<b>breaks out of svg</b><p>z</p>"
     )
+
+
+def test_html5lib_normalize_survives_deep_nesting_and_has_its_own_size_limit():
+    pytest.importorskip("html5lib")
+    from contaix.htmlmd import html5lib_normalize
+
+    out = sanitize_html("<div>" * 5000 + "deep", normalize=html5lib_normalize)
+    assert out.count("<div>") == 100 and "deep" in out  # max_depth still unwraps
+    with pytest.raises(ValueError, match="limit"):
+        html5lib_normalize("x" * 50, max_chars=10)
+
+
+@pytest.mark.parametrize(
+    "page, expected",
+    [
+        ("<plaintext><a href=x>x</a><p>y", "&lt;a href=x&gt;x&lt;/a&gt;&lt;p&gt;y"),
+        ("<xmp><i>q</i></xmp>z", "&lt;i&gt;q&lt;/i&gt;z"),
+    ],
+)
+def test_html5lib_normalize_turns_raw_text_elements_into_plain_text(page, expected):
+    pytest.importorskip("html5lib")
+    from contaix.htmlmd import html5lib_normalize
+
+    assert sanitize_html(page, normalize=html5lib_normalize) == expected
+
+
+def test_normalize_differs_from_the_plain_pass_where_claimed():
+    pytest.importorskip("html5lib")
+    from contaix.htmlmd import html5lib_normalize
+
+    plain_vs_norm = {
+        "<frameset><frame></frameset><p>q</p>": ("<p>q</p>", ""),
+        "<table><tr><td>c": (
+            "<table><tr><td>c</td></tr></table>",
+            "<table><tbody><tr><td>c</td></tr></tbody></table>",
+        ),
+    }
+    for page, (plain, norm) in plain_vs_norm.items():
+        assert sanitize_html(page) == plain
+        assert sanitize_html(page, normalize=html5lib_normalize) == norm
