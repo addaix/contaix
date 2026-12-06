@@ -663,6 +663,101 @@
     <span class="k">return</span> <span class="n">restored</span>
 
 
+<span class="c1">#: text made only of ``*``, ``_`` and spaces: next to the converter's own markers it would fuse</span>
+<span class="c1">#: into a rule or into emphasis (``&lt;b&gt;*&lt;/b&gt;`` is ``*****``)</span>
+<span class="n">_EMPHASIS_ONLY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\s*_]*[*_][\s*_]*"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_text_escape</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="c1"># TODO: drop this wrapper when scraped fixes the double escape (thorwhalen/scraped#49)</span>
+<span class="w">    </span><span class="sd">""":func:`scraped.html_markdown.narrow_text_escape`, with a lone ``*`` or ``_`` escaped once.</span>
+
+<span class="sd">    ``narrow_text_escape`` escapes such text and then escapes the backslash it just wrote,</span>
+<span class="sd">    which leaves a visible backslash and a live ``*``. Everything else is its own work.</span>
+
+<span class="sd">    &gt;&gt;&gt; _text_escape("*"), _text_escape(" _ * "), _text_escape("a * b")</span>
+<span class="sd">    ('\\\\*', ' \\\\_ \\\\* ', 'a * b')</span>
+<span class="sd">    &gt;&gt;&gt; _text_escape("[x]")</span>
+<span class="sd">    '\\\\[x\\\\]'</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">_EMPHASIS_ONLY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[*_]"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">\g&lt;0&gt;"</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">narrow_text_escape</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+
+
+<span class="n">_FENCE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?P&lt;mark&gt;`{3,}|~{3,})(?P&lt;info&gt;.*)"</span><span class="p">)</span>
+<span class="n">_LIST_MARKER</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?:[-*+]|\d{1,9}[.)])[ \t]"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_split_prefix</span><span class="p">(</span><span class="n">line</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``(prefix, rest)``: the quote and list markers a line opens with, then the rest.</span>
+
+<span class="sd">    Scanned by hand, one pass, so no input can make it backtrack (a regex over the same</span>
+<span class="sd">    shape is exponential on nested quotes).</span>
+<span class="sd">    """</span>
+    <span class="n">i</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
+    <span class="k">while</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">:</span>
+        <span class="n">j</span> <span class="o">=</span> <span class="n">i</span>
+        <span class="k">while</span> <span class="n">j</span> <span class="o">&lt;</span> <span class="n">n</span> <span class="ow">and</span> <span class="n">line</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="ow">in</span> <span class="s2">" </span><span class="se">\t</span><span class="s2">"</span><span class="p">:</span>
+            <span class="n">j</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"&gt;"</span><span class="p">,</span> <span class="n">j</span><span class="p">):</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">j</span> <span class="o">+</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">n</span> <span class="ow">and</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="ow">in</span> <span class="s2">" </span><span class="se">\t</span><span class="s2">"</span><span class="p">:</span>
+                <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">elif</span> <span class="p">(</span><span class="n">m</span> <span class="o">:=</span> <span class="n">_LIST_MARKER</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">j</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+            <span class="k">while</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">n</span> <span class="ow">and</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="ow">in</span> <span class="s2">" </span><span class="se">\t</span><span class="s2">"</span><span class="p">:</span>
+                <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">i</span> <span class="o">=</span> <span class="n">j</span>
+            <span class="k">break</span>
+    <span class="k">return</span> <span class="n">line</span><span class="p">[:</span><span class="n">i</span><span class="p">],</span> <span class="n">line</span><span class="p">[</span><span class="n">i</span><span class="p">:]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_escape_hash_starts</span><span class="p">(</span><span class="n">markdown</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Escape a ``#`` that starts a line and is glued to its word (``#hashtag``), outside fences.</span>
+
+<span class="sd">    python-markdown reads ``#hashtag`` as a heading, CommonMark does not. A heading the</span>
+<span class="sd">    converter writes is ``# Title`` with a space, so only text is touched. Fences are</span>
+<span class="sd">    tracked on what follows the quote and list markers, and a backtick fence's info</span>
+<span class="sd">    string holds no backtick (so inline code that starts a line is not a fence).</span>
+
+<span class="sd">    &gt;&gt;&gt; print(_escape_hash_starts("#tag one\\n\\n# Title\\n\\n- ##two"))</span>
+<span class="sd">    \\#tag one</span>
+<span class="sd">    &lt;BLANKLINE&gt;</span>
+<span class="sd">    # Title</span>
+<span class="sd">    &lt;BLANKLINE&gt;</span>
+<span class="sd">    - \\##two</span>
+<span class="sd">    &gt;&gt;&gt; print(_escape_hash_starts("```\\n#!/bin/sh\\n```"))</span>
+<span class="sd">    ```</span>
+<span class="sd">    #!/bin/sh</span>
+<span class="sd">    ```</span>
+<span class="sd">    &gt;&gt;&gt; print(_escape_hash_starts("```x``` y\\n#tag"))</span>
+<span class="sd">    ```x``` y</span>
+<span class="sd">    \\#tag</span>
+<span class="sd">    """</span>
+    <span class="n">out</span><span class="p">,</span> <span class="n">fence</span> <span class="o">=</span> <span class="p">[],</span> <span class="s2">""</span>
+    <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">markdown</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">):</span>
+        <span class="n">prefix</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="n">_split_prefix</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
+        <span class="n">opening</span> <span class="o">=</span> <span class="n">_FENCE</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">rest</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"</span><span class="se">\r</span><span class="s2">"</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">fence</span><span class="p">:</span>
+            <span class="k">if</span> <span class="p">(</span>
+                <span class="n">opening</span>
+                <span class="ow">and</span> <span class="n">opening</span><span class="p">[</span><span class="s2">"mark"</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">fence</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">opening</span><span class="p">[</span><span class="s2">"mark"</span><span class="p">])</span> <span class="o">&gt;=</span> <span class="nb">len</span><span class="p">(</span><span class="n">fence</span><span class="p">)</span>
+                <span class="ow">and</span> <span class="ow">not</span> <span class="n">opening</span><span class="p">[</span><span class="s2">"info"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="p">):</span>
+                <span class="n">fence</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="k">elif</span> <span class="n">opening</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">opening</span><span class="p">[</span><span class="s2">"mark"</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"`"</span> <span class="ow">and</span> <span class="s2">"`"</span> <span class="ow">in</span> <span class="n">opening</span><span class="p">[</span><span class="s2">"info"</span><span class="p">]):</span>
+            <span class="n">fence</span> <span class="o">=</span> <span class="n">opening</span><span class="p">[</span><span class="s2">"mark"</span><span class="p">]</span>
+        <span class="k">elif</span> <span class="n">rest</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#"</span><span class="p">):</span>
+            <span class="n">hashes</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rest</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">rest</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"#"</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">hashes</span> <span class="o">&lt;=</span> <span class="mi">6</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">rest</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">hashes</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">rest</span><span class="p">[</span><span class="n">hashes</span><span class="p">]</span><span class="o">.</span><span class="n">isspace</span><span class="p">():</span>
+                <span class="n">line</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="se">\\</span><span class="si">{</span><span class="n">rest</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="html_to_clean_markdown">
 <a class="viewcode-back" href="../../_autosummary/contaix.htmlmd.html#contaix.htmlmd.html_to_clean_markdown">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">html_to_clean_markdown</span><span class="p">(</span>
@@ -736,7 +831,7 @@
             <span class="n">markdownify_options</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"text_escape"</span><span class="p">)</span>
         <span class="p">):</span>
             <span class="n">markdownify_options</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"escape_misc"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-            <span class="n">markdownify_options</span><span class="p">[</span><span class="s2">"text_escape"</span><span class="p">]</span> <span class="o">=</span> <span class="n">narrow_text_escape</span>
+            <span class="n">markdownify_options</span><span class="p">[</span><span class="s2">"text_escape"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_text_escape</span>
     <span class="n">html</span><span class="p">,</span> <span class="n">list_code</span> <span class="o">=</span> <span class="n">_stash_list_code</span><span class="p">(</span><span class="n">html</span><span class="p">)</span>
     <span class="n">markdown</span> <span class="o">=</span> <span class="n">html_to_markdown_str</span><span class="p">(</span>
         <span class="n">html</span><span class="p">,</span>
@@ -745,6 +840,10 @@
         <span class="n">parser</span><span class="o">=</span><span class="s2">"lxml"</span><span class="p">,</span>
         <span class="o">**</span><span class="n">markdownify_options</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="k">if</span> <span class="p">(</span>
+        <span class="n">sanitize</span>
+    <span class="p">):</span>  <span class="c1"># page text must not become a heading in a renderer that allows ``#tag``</span>
+        <span class="n">markdown</span> <span class="o">=</span> <span class="n">_escape_hash_starts</span><span class="p">(</span><span class="n">markdown</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_restore_list_code</span><span class="p">(</span><span class="n">markdown</span><span class="p">,</span> <span class="n">list_code</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span></div>
 
 </pre></div>
@@ -775,7 +874,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=9a4043a7"></script>
+</div><script src="../../_static/documentation_options.js?v=330037c1"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

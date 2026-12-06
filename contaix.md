@@ -1,4 +1,4 @@
-> built 2026-12-06 14:59 UTC from 2dccd8f (main) · contaix 0.0.42. Details: build_info.json
+> built 2026-12-06 15:11 UTC from 5aff2a4 (main) · contaix 0.0.43. Details: build_info.json
 
 # index.html.md
 
@@ -1778,18 +1778,18 @@ Convert a URL to a filesystem-safe cache key.
 
 # About this build
 
-This documentation was built on **2026-12-06 14:59 UTC** from commit <a href="https://github.com/addaix/contaix/commit/2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7"><code>2dccd8f</code></a> on branch <code>main</code>, for **contaix 0.0.42** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 15:11 UTC** from commit <a href="https://github.com/addaix/contaix/commit/5aff2a41905614ca1b9851859e012bde1c8202ba"><code>5aff2a4</code></a> on branch <code>main</code>, for **contaix 0.0.43** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.42) is behind the latest release on PyPI (0.0.43): `pip install contaix` gives newer code than these docs describe.
+- The documented version (0.0.43) is behind the latest release on PyPI (0.0.44): `pip install contaix` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/contaix/commit/2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7"><code>2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7</code></a> |
+| Commit              | <a href="https://github.com/addaix/contaix/commit/5aff2a41905614ca1b9851859e012bde1c8202ba"><code>5aff2a41905614ca1b9851859e012bde1c8202ba</code></a> |
 | Branch              | <code>main</code>                                                                                                                                     |
 | Tags at this commit | none                                                                                                                                                  |
 | Working tree        | clean                                                                                                                                                 |
@@ -1800,9 +1800,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/contaix</code>                                                                |
-| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47663760341">47663760341</a>       |
+| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47665024085">47665024085</a>       |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7</code> (in the history of the built commit) |
+| Event commit | <code>5aff2a41905614ca1b9851859e012bde1c8202ba</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1827,13 +1827,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.43/">0.0.43</a>, newer than the documented version (0.0.42).
+Latest release: <a href="https://pypi.org/project/contaix/0.0.44/">0.0.44</a>, newer than the documented version (0.0.43).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout 2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7
+git checkout 5aff2a41905614ca1b9851859e012bde1c8202ba
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
