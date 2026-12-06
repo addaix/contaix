@@ -138,6 +138,19 @@ verify_urls(["https://openai.com", "https://anthropic.com"])
 download_articles(some_md_string, save_dir="~/Downloads/articles")
 ```
 
+### Local documents about a topic → manifest
+
+```python
+from contaix import find_documents
+from contaix.finding import judge_sample
+
+manifest = find_documents("topic", roots=["~/Documents"], hints=["term"],
+                          manifest_path="manifest.jsonl", log_path="search_log.jsonl")
+judge_sample(manifest, judge=lambda entry: True, n=20)  # precision of the core ring
+```
+
+Recall by `mdfind` plus `rg` on macOS, else `rg` (pass `searcher=` for another); the default reader handles plain text, pass `read_text=` to rank PDF/Office files; whole-word and hint matching give each file a ring (`core`, `related`, `doubtful`); identical content is kept once with all its paths.
+
 ## Package Map
 
 ```default
@@ -146,6 +159,7 @@ contaix/
   code.py          # code_aggregate, PackageCodeContexts, GitHub fetch
   markdown.py      # bytes_to_markdown (delegates to dn.src)
   urls.py          # extract_urls, verify_urls, download_articles
+  finding.py       # find_documents, judge_sample (local files about a topic)
   aggregation.py   # aggregate_store with deduplication and chunking
   util.py          # markdown_of_site, scrape utilities, clipboard helpers
   skills.py        # discover/install OTHER ecosystem packages' skills

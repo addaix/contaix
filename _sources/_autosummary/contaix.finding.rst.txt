@@ -1,0 +1,26 @@
+contaix.finding
+===============
+
+.. automodule:: contaix.finding
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      DFLT_NOISE_DIRS
+      Searcher
+      TextReader
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      default_searcher
+      find_documents
+      judge_sample
+      mdfind_searcher
+      read_text_file
+      rg_searcher
+      union_searcher
+   

@@ -28,6 +28,7 @@ Make an md file with all the code in a directory:
 | [`aggregation`](contaix.aggregation.html.md#module-contaix.aggregation)   | Tools for aggregating contexts                                                         |
 |-------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
 | [`code`](contaix.code.html.md#module-contaix.code)                 | Tools to make AI contexts from code bases                                              |
+| [`finding`](contaix.finding.html.md#module-contaix.finding)           | Find the local documents about a topic, and leave a catalogue a later step can read.   |
 | [`htmlmd`](contaix.htmlmd.html.md#module-contaix.htmlmd)             | Light html -> markdown: no web-scraping stack, optional sanitising for untrusted html. |
 | [`markdown`](contaix.markdown.html.md#module-contaix.markdown)         | Converting things to markdown                                                          |
 | [`skills`](contaix.skills.html.md#module-contaix.skills)             | Skill discovery and installation for the contaix ecosystem.                            |
