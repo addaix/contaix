@@ -125,9 +125,9 @@ def _safe_link(value: str | None) -> bool:
 #: elements whose content the HTML5 serializer escapes but the stdlib parser reads as raw
 #: text: their text is spliced into the page as plain text instead
 _RAW_TEXT_TAGS = frozenset("xmp plaintext textarea".split())
-#: html5lib is slow and memory-hungry on hostile input (a 2 MB mis-nested page took seconds
-#: and hundreds of MB): the normalizer's own, much lower, size limit
-DFLT_NORMALIZE_MAX_CHARS = 1_000_000
+#: html5lib's cost grows faster than the input on mis-nested markup (about 2 s for 60 KB of
+#: hostile input, roughly quadratic), so the normalizer has its own, much lower, size limit
+DFLT_NORMALIZE_MAX_CHARS = 100_000
 
 
 def html5lib_normalize(
