@@ -1,6 +1,7 @@
 """``find_documents`` on a synthetic tree built in the test; nothing outside tmp is read."""
 
 import json
+import os
 import shutil
 
 import pytest
@@ -98,7 +99,10 @@ def test_rg_searcher_builds_its_command_and_reads_its_exit_codes():
         calls.append(command)
         return Done(0, "./a.md\n./b.md\n")
 
-    assert rg_searcher("t", ["/x"], run=run) == ["/x/a.md", "/x/b.md"]
+    assert rg_searcher("t", ["/x"], run=run) == [
+        os.path.join("/x", "a.md"),
+        os.path.join("/x", "b.md"),
+    ]
     command = calls[0]
     assert command[0] == "rg" and "--fixed-strings" in command and "--no-ignore" in command
     assert all(f"!**/{d}/**" in command for d in DFLT_NOISE_DIRS)
@@ -143,7 +147,7 @@ def test_rg_exit_2_keeps_what_was_found_and_raises_only_when_nothing_was():
         def __init__(self, code, out):
             self.returncode, self.stdout, self.stderr = code, out, "denied"
 
-    assert rg_searcher("t", ["/"], run=lambda c, **k: Done(2, "./a.md\n")) == ["/a.md"]
+    assert rg_searcher("t", ["/"], run=lambda c, **k: Done(2, "./a.md\n")) == [os.path.join("/", "a.md")]
     with pytest.raises(RuntimeError, match="denied"):
         rg_searcher("t", ["/"], run=lambda c, **k: Done(2, ""))
 

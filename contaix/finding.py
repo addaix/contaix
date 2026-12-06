@@ -39,6 +39,7 @@ import json
 import logging
 import os
 import platform
+import posixpath
 import random
 import re
 import shutil
@@ -75,7 +76,7 @@ TextReader = Callable[[Path], str]
 
 
 def _expand(roots: Iterable[str | Path]) -> list[str]:
-    return [str(Path(r).expanduser()) for r in roots]
+    return [os.path.expanduser(str(r)) for r in roots]
 
 
 def rg_searcher(
@@ -124,7 +125,7 @@ def mdfind_searcher(
         found += [
             line
             for line in done.stdout.splitlines()
-            if line and not _in_noise(os.path.relpath(line, root), noise_dirs)
+            if line and not _in_noise(posixpath.relpath(line, root), noise_dirs)
         ]
     return found
 
