@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-06T10:45:41Z",
+  "built_at": "2026-12-06T14:59:08Z",
   "package": {
     "name": "contaix",
-    "version": "0.0.41",
+    "version": "0.0.42",
     "display_name": "contaix",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "4e1dcacb876326cd0fd58631bb3d25330a44165b",
-    "short_commit": "4e1dcac",
+    "commit": "2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7",
+    "short_commit": "2dccd8f",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/contaix",
-    "commit_url": "https://github.com/addaix/contaix/commit/4e1dcacb876326cd0fd58631bb3d25330a44165b",
+    "commit_url": "https://github.com/addaix/contaix/commit/2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/contaix",
-    "sha": "4e1dcacb876326cd0fd58631bb3d25330a44165b",
+    "sha": "2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47639811191",
-    "run_url": "https://github.com/addaix/contaix/actions/runs/47639811191",
+    "run_id": "47663760341",
+    "run_url": "https://github.com/addaix/contaix/actions/runs/47663760341",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -55,21 +55,21 @@
     "docs_dir": "docsrc"
   },
   "site": {
-    "modules_documented": 10,
-    "objects_documented": 66
+    "modules_documented": 11,
+    "objects_documented": 74
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.42",
+    "latest": "0.0.43",
     "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/contaix && cd contaix\ngit checkout 4e1dcacb876326cd0fd58631bb3d25330a44165b\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/contaix && cd contaix\ngit checkout 2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": false,
     "notes": [
-      "The documented version (0.0.41) is behind the latest release on PyPI (0.0.42): `pip install contaix` gives newer code than these docs describe."
+      "The documented version (0.0.42) is behind the latest release on PyPI (0.0.43): `pip install contaix` gives newer code than these docs describe."
     ]
   }
 }

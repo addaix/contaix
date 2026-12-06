@@ -1,0 +1,21 @@
+contaix.cloudstubs
+==================
+
+.. automodule:: contaix.cloudstubs
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      SF_DATALESS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      read_pointer
+      rule_for
+      stub_entry
+      stub_name_hits
+   

@@ -7,6 +7,7 @@
 
 - [contaix](contaix.html.md): Tools to make contexts (knowledge bases for AI agents)
 - [contaix.aggregation](contaix.aggregation.html.md): Tools for aggregating contexts
+- [contaix.cloudstubs](contaix.cloudstubs.html.md): Cloud stubs: files that point at a document without holding it.
 - [contaix.code](contaix.code.html.md): Tools to make AI contexts from code bases
 - [contaix.finding](contaix.finding.html.md): Find the local documents about a topic, and leave a catalogue a later step can read.
 - [contaix.htmlmd](contaix.htmlmd.html.md): Light html -&gt; markdown: no web-scraping stack, optional sanitising for untrusted html.

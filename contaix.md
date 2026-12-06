@@ -1,4 +1,4 @@
-> built 2026-12-06 10:45 UTC from 4e1dcac (main) · contaix 0.0.41. Details: build_info.json
+> built 2026-12-06 14:59 UTC from 2dccd8f (main) · contaix 0.0.42. Details: build_info.json
 
 # index.html.md
 
@@ -148,12 +148,17 @@ download_articles(some_md_string, save_dir="~/Downloads/articles")
 from contaix import find_documents
 from contaix.finding import judge_sample
 
-manifest = find_documents("topic", roots=["~/Documents"], hints=["term"],
-                          manifest_path="manifest.jsonl", log_path="search_log.jsonl")
+manifest = find_documents(
+    "topic",
+    roots=["~/Documents"],
+    hints=["term"],
+    manifest_path="manifest.jsonl",
+    log_path="search_log.jsonl",
+)
 judge_sample(manifest, judge=lambda entry: True, n=20)  # precision of the core ring
 ```
 
-Recall by `mdfind` plus `rg` on macOS, else `rg` (pass `searcher=` for another); the default reader handles plain text, pass `read_text=` to rank PDF/Office files; whole-word and hint matching give each file a ring (`core`, `related`, `doubtful`); identical content is kept once with all its paths.
+Recall by `mdfind` plus `rg` on macOS, else `rg` (pass `searcher=` for another); the default reader (`document_reader`) handles plain text and extracts PDF, Word, Excel, PowerPoint and notebook text with `bytes_to_markdown`’s in-process converters that are installed (a kind without one stays `extraction_empty`; e-books, ODT, RTF and HTML run `pandoc`/`calibre` without a time limit, so they are opt-in through `document_reader(converters=...)`); whole-word and hint matching give each file a ring (`core`, `related`, `doubtful`); identical content is kept once with all its paths. Cloud stubs (a `.gdoc` pointer, an iCloud `.name.icloud` placeholder, a macOS dataless file) are not read by `find_documents`, since reading would download them: they are found by file name, kept in the `doubtful` ring with a `cloud_stub` entry (`rule`, and the document id when the pointer has one), and the rules are data (`cloud_stub_rules=`, see `contaix.cloudstubs`). Limit: `rg` opens every file it searches, so over an iCloud or Dropbox folder on macOS use `searcher=mdfind_searcher` or put the folder in `noise_dirs`.
 
 ## Package Map
 
@@ -164,6 +169,7 @@ contaix/
   markdown.py      # bytes_to_markdown (delegates to dn.src)
   urls.py          # extract_urls, verify_urls, download_articles
   finding.py       # find_documents, judge_sample (local files about a topic)
+  cloudstubs.py    # rules for pointer/placeholder files found by name, never read
   aggregation.py   # aggregate_store with deduplication and chunking
   util.py          # markdown_of_site, scrape utilities, clipboard helpers
   skills.py        # discover/install OTHER ecosystem packages' skills
@@ -224,6 +230,101 @@ Aggregates and processes text files from a store.
   * **chk_size** ([*int*](https://docs.python.org/3/builtins/functions.html#int)) – Chunk size for aggregation. If None, won’t chunk
   * **egress** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Template for output filenames or function to call on each chunk
   * **\*\*store_aggregate_kwargs** – Additional keyword arguments to pass to store_aggregate.
+
+
+# _autosummary/contaix.cloudstubs.html.md
+
+# contaix.cloudstubs
+
+Cloud stubs: files that point at a document without holding it.
+
+A Google `.gdoc` is a small JSON pointer, an iCloud placeholder is a `.name.icloud`
+file, and a macOS “dataless” file has a name and a size but no bytes on disk until it is
+opened (which downloads it). None of them can be searched or read for text, and reading a
+dataless file would fetch it from the cloud. [`find_documents`](_autosummary/contaix.finding.html.md#contaix.finding.find_documents) therefore catalogues them **by name**, with the document
+id when the pointer carries one, and never reads their content.
+
+What counts as a stub is data: `DFLT_CLOUD_STUB_RULES` is a tuple of dicts, one per
+kind, each with a `name` and any of
+
+- `suffixes`: the file name ends with one of these (case-insensitive);
+- `name_pattern`: a regex the file name must match (`real` names the placeholder’s real
+  file);
+- `stat_flags`: a bit mask; the file’s `st_flags` (macOS/BSD) must have one of its bits;
+- `pointer`: the pointer file is small JSON; read it (at most
+  `DFLT_MAX_POINTER_BYTES`) for its `doc_id`.
+
+A file named like a pointer but holding real text is still catalogued as a stub (with no
+`doc_id`): the name is the rule. The catalogue keeps the document id and nothing else
+of a pointer (no URL, no account email, no resource key: older pointers carry them in
+the query string).
+
+```pycon
+>>> rule_for("/x/Notes.gdoc", stat=lambda p: type("S", (), {"st_flags": 0})())["name"]
+'google-docs-pointer'
+>>> rule_for("/x/.Report.pdf.icloud", stat=lambda p: type("S", (), {"st_flags": 0})())["real"]
+'Report.pdf'
+>>> rule_for("/x/plain.md", stat=lambda p: type("S", (), {"st_flags": 0})()) is None
+True
+```
+
+### Module Attributes
+
+| [`SF_DATALESS`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.SF_DATALESS)   | the file's data is not on this disk (it is fetched when read).   |
+|----------------------------------------------------------------|------------------------------------------------------------------|
+
+### Functions
+
+| [`read_pointer`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.read_pointer)(path, \*[, max_bytes])              | The `doc_id` of a JSON pointer file (a `.gdoc`); `{}` when it has none or is not small JSON.   |
+|---------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
+| [`rule_for`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.rule_for)(path, \*[, rules, stat])                | The first rule `path` matches, with what the name told (`real`), or None.                      |
+| [`stub_entry`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.stub_entry)(path, rule, \*[, size, read_pointer]) | The manifest entry of a stub: found by name, never read (beyond a small pointer).              |
+| [`stub_name_hits`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.stub_name_hits)(topic, roots, \*[, skip, ...])    | Stubs whose **file name** contains `topic` (case-insensitive) under `roots`.                   |
+
+### contaix.cloudstubs.SF_DATALESS *= 1073741824*
+
+the file’s data is not on this disk (it is fetched when read).
+
+* **Type:**
+  macOS `SF_DATALESS`
+
+### contaix.cloudstubs.read_pointer(path, , max_bytes=65536)
+
+The `doc_id` of a JSON pointer file (a `.gdoc`); `{}` when it has none or is
+not small JSON. Nothing else is kept: pointers also hold an account email and a URL
+that may carry one, which a catalogue has no use for.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### contaix.cloudstubs.rule_for(path, \*, rules=({'name': 'google-docs-pointer', 'pointer': True, 'suffixes': ('.gdoc', '.gsheet', '.gslides', '.gdraw', '.gform', '.gmap', '.gsite')}, {'name': 'icloud-placeholder', 'name_pattern': '^\\\\.(?P<real>.+)\\\\.icloud$'}, {'name': 'dataless', 'stat_flags': 1073741824}), stat=<built-in function stat>)
+
+The first rule `path` matches, with what the name told (`real`), or None.
+
+`stat` is only called when a rule needs the file’s flags; a file that cannot be
+stat’ed is not a stub.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### contaix.cloudstubs.stub_entry(path, rule, \*, size=0, read_pointer=<function read_pointer>)
+
+The manifest entry of a stub: found by name, never read (beyond a small pointer).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### contaix.cloudstubs.stub_name_hits(topic, roots, \*, skip=<function <lambda>>, rules=({'name': 'google-docs-pointer', 'pointer': True, 'suffixes': ('.gdoc', '.gsheet', '.gslides', '.gdraw', '.gform', '.gmap', '.gsite')}, {'name': 'icloud-placeholder', 'name_pattern': '^\\\\.(?P<real>.+)\\\\.icloud$'}, {'name': 'dataless', 'stat_flags': 1073741824}), stat=<built-in function stat>)
+
+Stubs whose **file name** contains `topic` (case-insensitive) under `roots`.
+
+A stub has no text for a searcher to find, so the name is all the recall stage has.
+A folder is not entered when `skip(path relative to its root, with ``/` separators)\`\` says so (the noise
+folders); only files whose name already contains the topic are stat’ed. A folder
+that cannot be listed is logged and skipped.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 
 # _autosummary/contaix.code.html.md
@@ -653,9 +754,16 @@ The procedure, one seam per stage:
 2. **Precision** (`read_text`): whole-word matching of the topic and a list of
    co-occurring `hints`, giving each file a ring: `core` (whole word, hints
    present), `related` (whole word, hints missing) or `doubtful` (no whole word, or
-   the text could not be read).
+   the text could not be read). The default reader ([`document_reader()`](_autosummary/contaix.finding.html.md#contaix.finding.document_reader)) extracts
+   PDF, Office and notebook text with `contaix`’s own `bytes_to_markdown` converters.
 3. **Dedupe** by sha256, keeping every path of identical content.
-4. **Manifest and search log**, written as JSONL when paths are given.
+4. **Cloud stubs** ([`contaix.cloudstubs`](_autosummary/contaix.cloudstubs.html.md#module-contaix.cloudstubs)): `.gdoc` pointers and dataless
+   placeholders are not read by this module (reading would download them), so they are
+   catalogued by name, with their document id, in the `doubtful` ring. A *searcher*
+   that opens files (`rg`) can still make macOS fetch a dataless file: over an iCloud or
+   Dropbox folder use `searcher=mdfind_searcher` (it queries the index) or add the
+   folder to `noise_dirs`.
+5. **Manifest and search log**, written as JSONL when paths are given.
 
 [`judge_sample()`](_autosummary/contaix.finding.html.md#contaix.finding.judge_sample) measures precision: it draws `n` entries with a fixed seed, asks
 a `judge` (a person or a model) whether each is relevant, and records the answer.
@@ -678,21 +786,42 @@ topic’s vocabulary, found from terms co-occurring in the first ring).
 
 ### Module Attributes
 
-| [`DFLT_NOISE_DIRS`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_NOISE_DIRS)   | Folders that hold no one's documents (build output, caches, vendored code).   |
-|--------------------------------------------------------------------|-------------------------------------------------------------------------------|
-| [`Searcher`](_autosummary/contaix.finding.html.md#contaix.finding.Searcher)          | the recall stage.                                                             |
-| [`TextReader`](_autosummary/contaix.finding.html.md#contaix.finding.TextReader)        | `path -> text` ("" when the file cannot be read as text).                     |
+| [`DFLT_NOISE_DIRS`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_NOISE_DIRS)         | Folders that hold no one's documents (build output, caches, vendored code).          |
+|--------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| [`Searcher`](_autosummary/contaix.finding.html.md#contaix.finding.Searcher)                | the recall stage.                                                                    |
+| [`TextReader`](_autosummary/contaix.finding.html.md#contaix.finding.TextReader)              | `path -> text` ("" when the file cannot be read as text).                            |
+| [`DFLT_BINARY_SUFFIXES`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_BINARY_SUFFIXES)    | without a converter they read as "" (`extraction_empty`), never as their raw syntax. |
+| [`DFLT_CONVERTED_SUFFIXES`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_CONVERTED_SUFFIXES) | those that run in this process.                                                      |
 
 ### Functions
 
-| [`default_searcher`](_autosummary/contaix.finding.html.md#contaix.finding.default_searcher)(\*[, system, which])             | The strongest available searcher: on macOS `mdfind` (it reads inside Office and PDF files) together with `rg` (which reaches what Spotlight does not index); else `rg`.                                                          |
-|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`find_documents`](_autosummary/contaix.finding.html.md#contaix.finding.find_documents)(topic, roots, \*[, hints, ...])    | Catalogue the files under `roots` that are about `topic`.                                                                                                                                                                        |
-| [`judge_sample`](_autosummary/contaix.finding.html.md#contaix.finding.judge_sample)(manifest, judge, \*[, n, seed, ...]) | Measure precision: draw `n` entries of the given `rings` (fixed `seed`, so the same sample is drawn again), ask `judge(entry) -> relevant` and record it.                                                                        |
-| [`mdfind_searcher`](_autosummary/contaix.finding.html.md#contaix.finding.mdfind_searcher)(topic, roots, \*[, ...])          | Recall with Spotlight (macOS): `kMDItemTextContent`, which reaches text inside Office, PDF and Keynote files.                                                                                                                    |
-| [`read_text_file`](_autosummary/contaix.finding.html.md#contaix.finding.read_text_file)(path, \*[, max_bytes])             | The start of `path` (at most `max_bytes`) decoded as text; "" for a binary file (PDF, Office...: pass a `read_text` that extracts their text) or an unreadable one.                                                              |
-| [`rg_searcher`](_autosummary/contaix.finding.html.md#contaix.finding.rg_searcher)(topic, roots, \*[, noise_dirs, ...])  | Recall with ripgrep: files whose text contains `topic` (case-insensitive, literal) under each root, skipping `noise_dirs` below the root and ignoring `.gitignore`-style files (an ignored file is still the person's document). |
-| [`union_searcher`](_autosummary/contaix.finding.html.md#contaix.finding.union_searcher)(\*searchers)                       | A searcher returning every path any of `searchers` finds (over-reporting is fine at the recall stage; the precision stage prunes).                                                                                               |
+| [`default_searcher`](_autosummary/contaix.finding.html.md#contaix.finding.default_searcher)(\*[, system, which])             | The strongest available searcher: on macOS `mdfind` (it reads inside Office and PDF files) together with `rg` (which reaches what Spotlight does not index); else `rg`.                                                                                  |
+|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`document_reader`](_autosummary/contaix.finding.html.md#contaix.finding.document_reader)(\*[, converters, max_bytes, ...]) | The default `read_text`: plain text as [`read_text_file()`](_autosummary/contaix.finding.html.md#contaix.finding.read_text_file) does, and for a suffix that `converters` knows (PDF, Word, Excel, PowerPoint, notebooks) the converted Markdown, cut to `max_bytes` characters. |
+| [`find_documents`](_autosummary/contaix.finding.html.md#contaix.finding.find_documents)(topic, roots, \*[, hints, ...])    | Catalogue the files under `roots` that are about `topic`.                                                                                                                                                                                                |
+| [`judge_sample`](_autosummary/contaix.finding.html.md#contaix.finding.judge_sample)(manifest, judge, \*[, n, seed, ...]) | Measure precision: draw `n` entries of the given `rings` (fixed `seed`, so the same sample is drawn again), ask `judge(entry) -> relevant` and record it.                                                                                                |
+| [`mdfind_searcher`](_autosummary/contaix.finding.html.md#contaix.finding.mdfind_searcher)(topic, roots, \*[, ...])          | Recall with Spotlight (macOS): `kMDItemTextContent`, which reaches text inside Office, PDF and Keynote files.                                                                                                                                            |
+| [`read_text_file`](_autosummary/contaix.finding.html.md#contaix.finding.read_text_file)(path, \*[, max_bytes])             | The start of `path` (at most `max_bytes`) decoded as text; "" for a binary file (PDF, Office...: pass a `read_text` that extracts their text) or an unreadable one.                                                                                      |
+| [`rg_searcher`](_autosummary/contaix.finding.html.md#contaix.finding.rg_searcher)(topic, roots, \*[, noise_dirs, ...])  | Recall with ripgrep: files whose text contains `topic` (case-insensitive, literal) under each root, skipping `noise_dirs` below the root and ignoring `.gitignore`-style files (an ignored file is still the person's document).                         |
+| [`union_searcher`](_autosummary/contaix.finding.html.md#contaix.finding.union_searcher)(\*searchers)                       | A searcher returning every path any of `searchers` finds (over-reporting is fine at the recall stage; the precision stage prunes).                                                                                                                       |
+
+### contaix.finding.DFLT_BINARY_SUFFIXES *= frozenset({'doc', 'docx', 'epub', 'key', 'numbers', 'odp', 'ods', 'odt', 'pages', 'pdf', 'ppt', 'pptx', 'rtf', 'xls', 'xlsx', 'zip'})*
+
+without a
+converter they read as “” (`extraction_empty`), never as their raw syntax.
+
+* **Type:**
+  Formats whose bytes are not text even when they happen to hold no NUL
+
+### contaix.finding.DFLT_CONVERTED_SUFFIXES *= ('pdf', 'docx', 'xlsx', 'pptx', 'ipynb')*
+
+those that run in this process. `bytes_to_markdown`
+also converts e-books, ODT, RTF and HTML by running `pandoc` or `calibre` with no
+time limit, which a ranking pass over a whole home folder must not do unasked: pass
+`converters=` to opt in.
+
+* **Type:**
+  The converters used by default
 
 ### contaix.finding.DFLT_NOISE_DIRS *= ('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo')*
 
@@ -732,7 +861,33 @@ True
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis), [`Iterable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterable)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### contaix.finding.find_documents(topic, roots, , hints=(), searcher=None, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), read_text=None, max_read_bytes=2000000, manifest_path=None, log_path=None)
+### contaix.finding.document_reader(, converters=None, max_bytes=2000000, max_convert_bytes=50000000, binary_suffixes=frozenset({'doc', 'docx', 'epub', 'key', 'numbers', 'odp', 'ods', 'odt', 'pages', 'pdf', 'ppt', 'pptx', 'rtf', 'xls', 'xlsx', 'zip'}))
+
+The default `read_text`: plain text as [`read_text_file()`](_autosummary/contaix.finding.html.md#contaix.finding.read_text_file) does, and for a
+suffix that `converters` knows (PDF, Word, Excel, PowerPoint, notebooks) the
+converted Markdown, cut to `max_bytes` characters.
+
+`converters` maps a suffix (no dot) to `bytes -> str`; the default is the
+in-process subset of `dn.src.dflt_converters` (what `contaix.bytes_to_markdown`
+uses; [`DFLT_CONVERTED_SUFFIXES`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_CONVERTED_SUFFIXES)) with PDF OCR off. There is no time limit on a
+conversion: a pathological file (a zip bomb under `max_convert_bytes`) can be slow. A converter whose library is not installed is simply absent, so that kind (any of
+`binary_suffixes`) stays `extraction_empty` and its raw bytes are never ranked (no
+new dependency). A conversion that raises, or a file over
+`max_convert_bytes`, reads as `""` and is logged, never raised: one bad file must
+not stop a search.
+
+```pycon
+>>> read = document_reader(converters={"x": lambda b: b.decode().upper()})
+>>> import tempfile, pathlib
+>>> f = pathlib.Path(tempfile.mkdtemp()) / "a.x"; _ = f.write_bytes(b"hello")
+>>> read(f)
+'HELLO'
+```
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### contaix.finding.find_documents(topic, roots, \*, hints=(), searcher=None, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), read_text=None, max_read_bytes=2000000, cloud_stub_rules=({'name': 'google-docs-pointer', 'pointer': True, 'suffixes': ('.gdoc', '.gsheet', '.gslides', '.gdraw', '.gform', '.gmap', '.gsite')}, {'name': 'icloud-placeholder', 'name_pattern': '^\\\\.(?P<real>.+)\\\\.icloud$'}, {'name': 'dataless', 'stat_flags': 1073741824}), stat=<built-in function stat>, manifest_path=None, log_path=None)
 
 Catalogue the files under `roots` that are about `topic`.
 
@@ -740,11 +895,17 @@ Returns the manifest: one dict per distinct content (sha256), sorted by ring
 (core first) then path, with `paths` (every absolute, symlink-resolved path of
 that content), `sha256`, `kind` (suffix), `size`, `ring`,
 `hints_present`, `extraction_empty` (the text could not be read, so the ring is
-only the recall stage’s guess) and `truncated` (the file is longer than
+only the recall stage’s guess) and `truncated` (the text reached
 `max_read_bytes`, so a topic further in was not seen).
 
-`read_text` (`path -> text`) is the precision stage’s reader: the default reads
-plain text; pass one that extracts PDF/Office text to rank those files too. A file
+`read_text` (`path -> text`) is the precision stage’s reader: the default is
+[`document_reader()`](_autosummary/contaix.finding.html.md#contaix.finding.document_reader) (plain text, and PDF/Office/notebook text through
+`bytes_to_markdown`’s converters that are installed); a kind without a converter
+stays `extraction_empty`. `cloud_stub_rules` (data, see [`contaix.cloudstubs`](_autosummary/contaix.cloudstubs.html.md#module-contaix.cloudstubs);
+`()` turns them off) say which files are pointers or placeholders: those are never
+read or hashed, are found by file name as well as by the searcher, and enter the
+`doubtful` ring with a `cloud_stub` entry (`rule`, and `doc_id`/`url` or
+`real_name` when known). `stat` is the seam for their flags. A file
 that cannot be hashed (unreadable, or gone since the search) is skipped and listed
 under `skipped` in the search log.
 
@@ -845,6 +1006,7 @@ Make an md file with all the code in a directory:
 
 | [`aggregation`](_autosummary/contaix.aggregation.html.md#module-contaix.aggregation)   | Tools for aggregating contexts                                                         |
 |-------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
+| [`cloudstubs`](_autosummary/contaix.cloudstubs.html.md#module-contaix.cloudstubs)     | Cloud stubs: files that point at a document without holding it.                        |
 | [`code`](_autosummary/contaix.code.html.md#module-contaix.code)                 | Tools to make AI contexts from code bases                                              |
 | [`finding`](_autosummary/contaix.finding.html.md#module-contaix.finding)           | Find the local documents about a topic, and leave a catalogue a later step can read.   |
 | [`htmlmd`](_autosummary/contaix.htmlmd.html.md#module-contaix.htmlmd)             | Light html -> markdown: no web-scraping stack, optional sanitising for untrusted html. |
@@ -1616,18 +1778,18 @@ Convert a URL to a filesystem-safe cache key.
 
 # About this build
 
-This documentation was built on **2026-12-06 10:45 UTC** from commit <a href="https://github.com/addaix/contaix/commit/4e1dcacb876326cd0fd58631bb3d25330a44165b"><code>4e1dcac</code></a> on branch <code>main</code>, for **contaix 0.0.41** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 14:59 UTC** from commit <a href="https://github.com/addaix/contaix/commit/2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7"><code>2dccd8f</code></a> on branch <code>main</code>, for **contaix 0.0.42** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.41) is behind the latest release on PyPI (0.0.42): `pip install contaix` gives newer code than these docs describe.
+- The documented version (0.0.42) is behind the latest release on PyPI (0.0.43): `pip install contaix` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/contaix/commit/4e1dcacb876326cd0fd58631bb3d25330a44165b"><code>4e1dcacb876326cd0fd58631bb3d25330a44165b</code></a> |
+| Commit              | <a href="https://github.com/addaix/contaix/commit/2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7"><code>2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7</code></a> |
 | Branch              | <code>main</code>                                                                                                                                     |
 | Tags at this commit | none                                                                                                                                                  |
 | Working tree        | clean                                                                                                                                                 |
@@ -1638,9 +1800,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/contaix</code>                                                                |
-| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47639811191">47639811191</a>       |
+| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47663760341">47663760341</a>       |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>4e1dcacb876326cd0fd58631bb3d25330a44165b</code> (in the history of the built commit) |
+| Event commit | <code>2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1665,13 +1827,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.42/">0.0.42</a>, newer than the documented version (0.0.41).
+Latest release: <a href="https://pypi.org/project/contaix/0.0.43/">0.0.43</a>, newer than the documented version (0.0.42).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout 4e1dcacb876326cd0fd58631bb3d25330a44165b
+git checkout 2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -206,6 +206,7 @@
 <li class="toctree-l1 has-children"><a class="reference internal" href="api.html">API reference</a><input aria-label="Toggle navigation of API reference" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2 has-children"><a class="reference internal" href="_autosummary/contaix.html">contaix</a><input aria-label="Toggle navigation of contaix" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/contaix.aggregation.html">contaix.aggregation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/contaix.cloudstubs.html">contaix.cloudstubs</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/contaix.code.html">contaix.code</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/contaix.finding.html">contaix.finding</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/contaix.htmlmd.html">contaix.htmlmd</a></li>
@@ -404,12 +405,17 @@ the contaix wrappers add clipboard integration.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contaix</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_documents</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contaix.finding</span><span class="w"> </span><span class="kn">import</span> <span class="n">judge_sample</span>
 
-<span class="n">manifest</span> <span class="o">=</span> <span class="n">find_documents</span><span class="p">(</span><span class="s2">"topic"</span><span class="p">,</span> <span class="n">roots</span><span class="o">=</span><span class="p">[</span><span class="s2">"~/Documents"</span><span class="p">],</span> <span class="n">hints</span><span class="o">=</span><span class="p">[</span><span class="s2">"term"</span><span class="p">],</span>
-                          <span class="n">manifest_path</span><span class="o">=</span><span class="s2">"manifest.jsonl"</span><span class="p">,</span> <span class="n">log_path</span><span class="o">=</span><span class="s2">"search_log.jsonl"</span><span class="p">)</span>
+<span class="n">manifest</span> <span class="o">=</span> <span class="n">find_documents</span><span class="p">(</span>
+    <span class="s2">"topic"</span><span class="p">,</span>
+    <span class="n">roots</span><span class="o">=</span><span class="p">[</span><span class="s2">"~/Documents"</span><span class="p">],</span>
+    <span class="n">hints</span><span class="o">=</span><span class="p">[</span><span class="s2">"term"</span><span class="p">],</span>
+    <span class="n">manifest_path</span><span class="o">=</span><span class="s2">"manifest.jsonl"</span><span class="p">,</span>
+    <span class="n">log_path</span><span class="o">=</span><span class="s2">"search_log.jsonl"</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="n">judge_sample</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">judge</span><span class="o">=</span><span class="k">lambda</span> <span class="n">entry</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>  <span class="c1"># precision of the core ring</span>
 </pre></div>
 </div>
-<p>Recall by <code class="docutils literal notranslate"><span class="pre">mdfind</span></code> plus <code class="docutils literal notranslate"><span class="pre">rg</span></code> on macOS, else <code class="docutils literal notranslate"><span class="pre">rg</span></code> (pass <code class="docutils literal notranslate"><span class="pre">searcher=</span></code> for another); the default reader handles plain text, pass <code class="docutils literal notranslate"><span class="pre">read_text=</span></code> to rank PDF/Office files; whole-word and hint matching give each file a ring (<code class="docutils literal notranslate"><span class="pre">core</span></code>, <code class="docutils literal notranslate"><span class="pre">related</span></code>, <code class="docutils literal notranslate"><span class="pre">doubtful</span></code>); identical content is kept once with all its paths.</p>
+<p>Recall by <code class="docutils literal notranslate"><span class="pre">mdfind</span></code> plus <code class="docutils literal notranslate"><span class="pre">rg</span></code> on macOS, else <code class="docutils literal notranslate"><span class="pre">rg</span></code> (pass <code class="docutils literal notranslate"><span class="pre">searcher=</span></code> for another); the default reader (<code class="docutils literal notranslate"><span class="pre">document_reader</span></code>) handles plain text and extracts PDF, Word, Excel, PowerPoint and notebook text with <code class="docutils literal notranslate"><span class="pre">bytes_to_markdown</span></code>’s in-process converters that are installed (a kind without one stays <code class="docutils literal notranslate"><span class="pre">extraction_empty</span></code>; e-books, ODT, RTF and HTML run <code class="docutils literal notranslate"><span class="pre">pandoc</span></code>/<code class="docutils literal notranslate"><span class="pre">calibre</span></code> without a time limit, so they are opt-in through <code class="docutils literal notranslate"><span class="pre">document_reader(converters=...)</span></code>); whole-word and hint matching give each file a ring (<code class="docutils literal notranslate"><span class="pre">core</span></code>, <code class="docutils literal notranslate"><span class="pre">related</span></code>, <code class="docutils literal notranslate"><span class="pre">doubtful</span></code>); identical content is kept once with all its paths. Cloud stubs (a <code class="docutils literal notranslate"><span class="pre">.gdoc</span></code> pointer, an iCloud <code class="docutils literal notranslate"><span class="pre">.name.icloud</span></code> placeholder, a macOS dataless file) are not read by <code class="docutils literal notranslate"><span class="pre">find_documents</span></code>, since reading would download them: they are found by file name, kept in the <code class="docutils literal notranslate"><span class="pre">doubtful</span></code> ring with a <code class="docutils literal notranslate"><span class="pre">cloud_stub</span></code> entry (<code class="docutils literal notranslate"><span class="pre">rule</span></code>, and the document id when the pointer has one), and the rules are data (<code class="docutils literal notranslate"><span class="pre">cloud_stub_rules=</span></code>, see <code class="docutils literal notranslate"><span class="pre">contaix.cloudstubs</span></code>). Limit: <code class="docutils literal notranslate"><span class="pre">rg</span></code> opens every file it searches, so over an iCloud or Dropbox folder on macOS use <code class="docutils literal notranslate"><span class="pre">searcher=mdfind_searcher</span></code> or put the folder in <code class="docutils literal notranslate"><span class="pre">noise_dirs</span></code>.</p>
 </section>
 </section>
 <section id="package-map">
@@ -420,6 +426,7 @@ the contaix wrappers add clipboard integration.</p>
   <span class="n">markdown</span><span class="o">.</span><span class="n">py</span>      <span class="c1"># bytes_to_markdown (delegates to dn.src)</span>
   <span class="n">urls</span><span class="o">.</span><span class="n">py</span>          <span class="c1"># extract_urls, verify_urls, download_articles</span>
   <span class="n">finding</span><span class="o">.</span><span class="n">py</span>       <span class="c1"># find_documents, judge_sample (local files about a topic)</span>
+  <span class="n">cloudstubs</span><span class="o">.</span><span class="n">py</span>    <span class="c1"># rules for pointer/placeholder files found by name, never read</span>
   <span class="n">aggregation</span><span class="o">.</span><span class="n">py</span>   <span class="c1"># aggregate_store with deduplication and chunking</span>
   <span class="n">util</span><span class="o">.</span><span class="n">py</span>          <span class="c1"># markdown_of_site, scrape utilities, clipboard helpers</span>
   <span class="n">skills</span><span class="o">.</span><span class="n">py</span>        <span class="c1"># discover/install OTHER ecosystem packages' skills</span>
@@ -465,7 +472,7 @@ format conversion</p></li>
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 10:45 UTC from <a href="https://github.com/addaix/contaix/commit/4e1dcacb876326cd0fd58631bb3d25330a44165b">4e1dcac</a> (main) · contaix 0.0.41 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 14:59 UTC from <a href="https://github.com/addaix/contaix/commit/2dccd8fe4e009ad91c8cc10fe81484cc45f06bf7">2dccd8f</a> (main) · contaix 0.0.42 · <a href="about-this-build.html">about this build</a></p>
         </article>
       </div>
       <footer>
@@ -533,7 +540,7 @@ format conversion</p></li>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=baf1d94c"></script>
+</div><script src="_static/documentation_options.js?v=9a4043a7"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

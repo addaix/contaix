@@ -11,12 +11,15 @@ contaix.finding
       DFLT_NOISE_DIRS
       Searcher
       TextReader
+      DFLT_BINARY_SUFFIXES
+      DFLT_CONVERTED_SUFFIXES
    
    .. rubric:: Functions
 
    .. autosummary::
    
       default_searcher
+      document_reader
       find_documents
       judge_sample
       mdfind_searcher
