@@ -2,7 +2,7 @@
 
 # About this build
 
-This documentation was built on **2026-12-06 21:08 UTC** from commit <a href="https://github.com/addaix/contaix/commit/f9b14acfe13b13d3cb889ad4604971ac9237d5be"><code>f9b14ac</code></a> on branch <code>main</code>, for **contaix 0.0.45** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 21:25 UTC** from commit <a href="https://github.com/addaix/contaix/commit/e4dbf8d9ba007a2741ed3f6237ea832581c71e64"><code>e4dbf8d</code></a> on branch <code>main</code>, for **contaix 0.0.46** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -11,7 +11,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/contaix/commit/f9b14acfe13b13d3cb889ad4604971ac9237d5be"><code>f9b14acfe13b13d3cb889ad4604971ac9237d5be</code></a> |
+| Commit              | <a href="https://github.com/addaix/contaix/commit/e4dbf8d9ba007a2741ed3f6237ea832581c71e64"><code>e4dbf8d9ba007a2741ed3f6237ea832581c71e64</code></a> |
 | Branch              | <code>main</code>                                                                                                                                     |
 | Tags at this commit | none                                                                                                                                                  |
 | Working tree        | clean                                                                                                                                                 |
@@ -22,9 +22,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/contaix</code>                                                                |
-| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47701605018">47701605018</a>       |
+| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47703519072">47703519072</a>       |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>f9b14acfe13b13d3cb889ad4604971ac9237d5be</code> (in the history of the built commit) |
+| Event commit | <code>e4dbf8d9ba007a2741ed3f6237ea832581c71e64</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +49,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.45/">0.0.45</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/contaix/0.0.46/">0.0.46</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout f9b14acfe13b13d3cb889ad4604971ac9237d5be
+git checkout e4dbf8d9ba007a2741ed3f6237ea832581c71e64
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

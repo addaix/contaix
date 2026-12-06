@@ -281,7 +281,7 @@
     <span class="n">narrow_text_escape</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"html_to_clean_markdown"</span><span class="p">,</span> <span class="s2">"sanitize_html"</span><span class="p">]</span>
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"html_to_clean_markdown"</span><span class="p">,</span> <span class="s2">"sanitize_html"</span><span class="p">,</span> <span class="s2">"html5lib_normalize"</span><span class="p">]</span>
 
 <span class="c1">#: nesting depth beyond which tags are unwrapped (their content stays)</span>
 <span class="n">DFLT_MAX_DEPTH</span> <span class="o">=</span> <span class="mi">100</span>
@@ -375,6 +375,98 @@
         <span class="k">return</span> <span class="kc">False</span>
 
 
+<span class="c1">#: elements whose content the HTML5 serializer escapes but the stdlib parser reads as raw</span>
+<span class="c1">#: text: their text is spliced into the page as plain text instead</span>
+<span class="n">_RAW_TEXT_TAGS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="s2">"xmp plaintext textarea"</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+<span class="c1">#: html5lib's cost grows faster than the input on mis-nested markup (about 2 s for 60 KB of</span>
+<span class="c1">#: hostile input, roughly quadratic), so the normalizer has its own, much lower, size limit</span>
+<span class="n">DFLT_NORMALIZE_MAX_CHARS</span> <span class="o">=</span> <span class="mi">100_000</span>
+
+
+<div class="viewcode-block" id="html5lib_normalize">
+<a class="viewcode-back" href="../../_autosummary/contaix.htmlmd.html#contaix.htmlmd.html5lib_normalize">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">html5lib_normalize</span><span class="p">(</span>
+    <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">DFLT_NORMALIZE_MAX_CHARS</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Re-read ``text`` the way a browser does (the HTML5 tokenizer and tree builder of</span>
+<span class="sd">    ``html5lib``) and write it back as html the stdlib parser reads the same way.</span>
+
+<span class="sd">    The stdlib tokenizer behind :func:`sanitize_html` differs from a browser's in raw-text</span>
+<span class="sd">    elements, double-escaped scripts and ``title``/``textarea`` handling (and between Python</span>
+<span class="sd">    patch releases). This closes the class: elements :data:`DROPPED_TAGS` names (script,</span>
+<span class="sd">    style, svg, ...) and comments are removed *from the tree*, and the text of ``xmp``,</span>
+<span class="sd">    ``plaintext`` and ``textarea`` becomes plain text, so no raw-text element</span>
+<span class="sd">    reaches the stdlib parser, whose reading of one could differ. ``html5lib`` is optional</span>
+<span class="sd">    (the ``html5`` extra of this package): without it this raises ``ImportError``. Pass it</span>
+<span class="sd">    as ``sanitize_html(text, normalize=html5lib_normalize)``.</span>
+
+<span class="sd">    The spec's rules apply, so some content a plain pass keeps is gone (a ``frameset``</span>
+<span class="sd">    page has no body, ``&lt;select&gt;`` keeps only options) and some it dropped stays (an HTML</span>
+<span class="sd">    element after an ``&lt;svg&gt;`` start tag breaks out of it, as in a browser).</span>
+
+<span class="sd">    Limits: html5lib costs far more than the stdlib parser, so a page over ``max_chars``</span>
+<span class="sd">    (default :data:`DFLT_NORMALIZE_MAX_CHARS`, ``None`` for no limit) raises ``ValueError``,</span>
+<span class="sd">    as does a page too deeply nested for the parser. The attribute cap (``max_attrs``) of</span>
+<span class="sd">    ``sanitize_html`` runs on the pass *after* this one, so a tag with a huge attribute</span>
+<span class="sd">    list is still built by html5lib first (``max_chars`` bounds it).</span>
+
+<span class="sd">    &gt;&gt;&gt; html5lib_normalize("&lt;p&gt;a&lt;/p&gt;&lt;script&gt;x()&lt;/script&gt;&lt;b&gt;b")  # doctest: +SKIP</span>
+<span class="sd">    '&lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p&gt;a&lt;/p&gt;&lt;b&gt;b&lt;/b&gt;&lt;/body&gt;&lt;/html&gt;'</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">html5lib</span>
+    <span class="k">except</span> <span class="ne">ImportError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ImportError</span><span class="p">(</span>
+            <span class="s2">"html5lib_normalize needs html5lib (the html5 extra of contaix)"</span>
+        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span>
+    <span class="k">if</span> <span class="n">max_chars</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">max_chars</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"the html is </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> characters, over html5lib_normalize's limit of "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">max_chars</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> (max_chars=None lifts it)"</span>
+        <span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">root</span> <span class="o">=</span> <span class="n">html5lib</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span>
+            <span class="n">text</span><span class="p">,</span> <span class="n">treebuilder</span><span class="o">=</span><span class="s2">"etree"</span><span class="p">,</span> <span class="n">namespaceHTMLElements</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">scripting</span><span class="o">=</span><span class="kc">True</span>
+        <span class="p">)</span>  <span class="c1"># scripting on: &lt;noscript&gt; is raw text, as in the browser that runs scripts</span>
+        <span class="n">_drop_in_tree</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">html5lib</span><span class="o">.</span><span class="n">serialize</span><span class="p">(</span>
+            <span class="n">root</span><span class="p">,</span>
+            <span class="n">tree</span><span class="o">=</span><span class="s2">"etree"</span><span class="p">,</span>
+            <span class="n">omit_optional_tags</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="n">quote_attr_values</span><span class="o">=</span><span class="s2">"always"</span><span class="p">,</span>
+            <span class="n">minimize_boolean_attributes</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="ne">RecursionError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="s2">"the html is nested too deeply for html5lib_normalize"</span>
+        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_drop_in_tree</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Remove comments and :data:`DROPPED_TAGS` elements below ``root`` (keeping the text</span>
+<span class="sd">    after each), and turn raw-text elements into text. Iterative: depth is not a limit."""</span>
+    <span class="n">stack</span> <span class="o">=</span> <span class="p">[</span><span class="n">root</span><span class="p">]</span>
+    <span class="k">while</span> <span class="n">stack</span><span class="p">:</span>
+        <span class="n">parent</span> <span class="o">=</span> <span class="n">stack</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
+        <span class="n">kept</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="n">parent</span><span class="o">.</span><span class="n">text</span> <span class="ow">or</span> <span class="s2">""</span>
+        <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">parent</span><span class="p">):</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">child</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">"}"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">tag</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">DROPPED_TAGS</span> <span class="ow">or</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">_RAW_TEXT_TAGS</span><span class="p">:</span>
+                <span class="n">inner</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">itertext</span><span class="p">())</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">_RAW_TEXT_TAGS</span> <span class="k">else</span> <span class="s2">""</span>
+                <span class="n">tail</span> <span class="o">=</span> <span class="n">inner</span> <span class="o">+</span> <span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">tail</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">kept</span><span class="p">:</span>
+                    <span class="n">kept</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">tail</span> <span class="o">=</span> <span class="p">(</span><span class="n">kept</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">tail</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="n">tail</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">text</span> <span class="o">+=</span> <span class="n">tail</span>
+                <span class="n">parent</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">child</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">kept</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">child</span><span class="p">)</span>
+        <span class="n">parent</span><span class="o">.</span><span class="n">text</span> <span class="o">=</span> <span class="n">text</span> <span class="ow">or</span> <span class="kc">None</span>
+        <span class="n">stack</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">kept</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="sanitize_html">
 <a class="viewcode-back" href="../../_autosummary/contaix.htmlmd.html#contaix.htmlmd.sanitize_html">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">sanitize_html</span><span class="p">(</span>
@@ -386,6 +478,7 @@
     <span class="n">max_span</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_SPAN</span><span class="p">,</span>
     <span class="n">max_chars</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">DFLT_MAX_CHARS</span><span class="p">,</span>
     <span class="n">max_attrs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">DFLT_MAX_ATTRS</span><span class="p">,</span>
+    <span class="n">normalize</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The content of an html page as a safe fragment: structure and words, nothing live.</span>
 
@@ -397,6 +490,11 @@
 <span class="sd">    before the page is parsed: the memory the parser spends on one tag grows with its</span>
 <span class="sd">    attribute list (a million attributes cost about half a gigabyte), whatever the size</span>
 <span class="sd">    of the page.</span>
+
+<span class="sd">    ``normalize`` (``html -&gt; html``, default none) runs first, after the size limit: pass</span>
+<span class="sd">    :func:`html5lib_normalize` to have a browser-grade tokenizer read the page before the</span>
+<span class="sd">    allow-list does, which closes the differences between the stdlib tokenizer and a</span>
+<span class="sd">    browser's (needs the optional ``html5lib``).</span>
 
 <span class="sd">    Only :data:`ALLOWED_TAGS` survive, with a few plain attributes (:data:`KEEP_ATTRS`):</span>
 <span class="sd">    no script, style, frame, form, event handler, ``class`` or ``id``. A link keeps only an</span>
@@ -419,6 +517,8 @@
             <span class="sa">f</span><span class="s2">"the html is </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> characters, over the limit of </span><span class="si">{</span><span class="n">max_chars</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> "</span>
             <span class="s2">"(max_chars=None lifts it): untrusted html is not parsed past it"</span>
         <span class="p">)</span>
+    <span class="k">if</span> <span class="n">normalize</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="n">normalize</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
     <span class="n">out</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">open_tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">skip</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># the dropped elements we are inside</span>
@@ -768,6 +868,7 @@
     <span class="n">ignore_images</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">include_links</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">sanitize</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">normalize</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">**</span><span class="n">markdownify_options</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Convert HTML to clean markdown (via ``markdownify``, MIT-licensed).</span>
@@ -796,6 +897,9 @@
 <span class="sd">        own function) or ``escape_misc`` (markdownify's wider escaping). The escape runs on</span>
 <span class="sd">        the tree that is converted, outside code, and the line starts that no text escape</span>
 <span class="sd">        can cover (lists, headings, fences, tables) are escaped by ``scraped`` as well.</span>
+<span class="sd">    normalize : callable, optional</span>
+<span class="sd">        With ``sanitize=True``: ``html -&gt; html`` run before the allow-list, e.g.</span>
+<span class="sd">        :func:`html5lib_normalize` (a browser-grade tokenizer; needs ``html5lib``).</span>
 <span class="sd">    **markdownify_options</span>
 <span class="sd">        Options for ``markdownify.MarkdownConverter``, overriding</span>
 <span class="sd">        :data:`HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise ``TypeError``</span>
@@ -818,7 +922,7 @@
             <span class="s2">"Pass body_width=0 (the default)."</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="n">sanitize</span><span class="p">:</span>
-        <span class="n">html</span> <span class="o">=</span> <span class="n">sanitize_html</span><span class="p">(</span><span class="n">html</span><span class="p">)</span>
+        <span class="n">html</span> <span class="o">=</span> <span class="n">sanitize_html</span><span class="p">(</span><span class="n">html</span><span class="p">,</span> <span class="n">normalize</span><span class="o">=</span><span class="n">normalize</span><span class="p">)</span>
         <span class="c1"># Text nodes are decoded to plain text by the converter: escape their markdown and</span>
         <span class="c1"># html syntax so entity-escaped tags and ``[x](javascript:..)`` stay literal text.</span>
         <span class="c1"># Whoever passes escape_misc or their own text_escape owns the escaping.</span>
@@ -875,7 +979,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=72630217"></script>
+</div><script src="../../_static/documentation_options.js?v=52d298fc"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

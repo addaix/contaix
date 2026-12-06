@@ -10,4 +10,5 @@ contaix.htmlmd
    
       html_to_clean_markdown
       sanitize_html
+      html5lib_normalize
    

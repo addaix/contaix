@@ -20,11 +20,44 @@ For html you do not trust, `sanitize=True` keeps only structure and words:
 
 ### Functions
 
-| [`html_to_clean_markdown`](#contaix.htmlmd.html_to_clean_markdown)(html, \*[, ...])     | Convert HTML to clean markdown (via `markdownify`, MIT-licensed).                  |
-|----------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------|
-| [`sanitize_html`](#contaix.htmlmd.sanitize_html)(text, \*[, rewrite_src, ...]) | The content of an html page as a safe fragment: structure and words, nothing live. |
+| [`html_to_clean_markdown`](#contaix.htmlmd.html_to_clean_markdown)(html, \*[, ...])     | Convert HTML to clean markdown (via `markdownify`, MIT-licensed).                                                                                          |
+|----------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`sanitize_html`](#contaix.htmlmd.sanitize_html)(text, \*[, rewrite_src, ...]) | The content of an html page as a safe fragment: structure and words, nothing live.                                                                         |
+| [`html5lib_normalize`](#contaix.htmlmd.html5lib_normalize)(text, \*[, max_chars])   | Re-read `text` the way a browser does (the HTML5 tokenizer and tree builder of `html5lib`) and write it back as html the stdlib parser reads the same way. |
 
-### contaix.htmlmd.html_to_clean_markdown(html, , body_width=0, ignore_images=True, include_links=True, sanitize=False, \*\*markdownify_options)
+### contaix.htmlmd.html5lib_normalize(text, , max_chars=100000)
+
+Re-read `text` the way a browser does (the HTML5 tokenizer and tree builder of
+`html5lib`) and write it back as html the stdlib parser reads the same way.
+
+The stdlib tokenizer behind [`sanitize_html()`](#contaix.htmlmd.sanitize_html) differs from a browser’s in raw-text
+elements, double-escaped scripts and `title`/`textarea` handling (and between Python
+patch releases). This closes the class: elements `DROPPED_TAGS` names (script,
+style, svg, …) and comments are removed *from the tree*, and the text of `xmp`,
+`plaintext` and `textarea` becomes plain text, so no raw-text element
+reaches the stdlib parser, whose reading of one could differ. `html5lib` is optional
+(the `html5` extra of this package): without it this raises `ImportError`. Pass it
+as `sanitize_html(text, normalize=html5lib_normalize)`.
+
+The spec’s rules apply, so some content a plain pass keeps is gone (a `frameset`
+page has no body, `<select>` keeps only options) and some it dropped stays (an HTML
+element after an `<svg>` start tag breaks out of it, as in a browser).
+
+Limits: html5lib costs far more than the stdlib parser, so a page over `max_chars`
+(default `DFLT_NORMALIZE_MAX_CHARS`, `None` for no limit) raises `ValueError`,
+as does a page too deeply nested for the parser. The attribute cap (`max_attrs`) of
+`sanitize_html` runs on the pass *after* this one, so a tag with a huge attribute
+list is still built by html5lib first (`max_chars` bounds it).
+
+```pycon
+>>> html5lib_normalize("<p>a</p><script>x()</script><b>b")
+'<html><head></head><body><p>a</p><b>b</b></body></html>'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### contaix.htmlmd.html_to_clean_markdown(html, , body_width=0, ignore_images=True, include_links=True, sanitize=False, normalize=None, \*\*markdownify_options)
 
 Convert HTML to clean markdown (via `markdownify`, MIT-licensed).
 
@@ -46,6 +79,8 @@ A thin wrapper over `scraped.html_markdown.html_to_markdown_str()` (with the
     own function) or `escape_misc` (markdownify’s wider escaping). The escape runs on
     the tree that is converted, outside code, and the line starts that no text escape
     can cover (lists, headings, fences, tables) are escaped by `scraped` as well.
+  * **normalize** ([`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – With `sanitize=True`: `html -> html` run before the allow-list, e.g.
+    [`html5lib_normalize()`](#contaix.htmlmd.html5lib_normalize) (a browser-grade tokenizer; needs `html5lib`).
   * **\*\*markdownify_options** – Options for `markdownify.MarkdownConverter`, overriding
     `HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise `TypeError`
     (`MarkdownConverter` would silently ignore them), in particular the
@@ -64,7 +99,7 @@ A thin wrapper over `scraped.html_markdown.html_to_markdown_str()` (with the
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.htmlmd.sanitize_html(text, \*, rewrite_src=<function <lambda>>, rewrite_href=None, max_depth=100, max_span=100, max_chars=20000000, max_attrs=1000)
+### contaix.htmlmd.sanitize_html(text, \*, rewrite_src=<function <lambda>>, rewrite_href=None, max_depth=100, max_span=100, max_chars=20000000, max_attrs=1000, normalize=None)
 
 The content of an html page as a safe fragment: structure and words, nothing live.
 
@@ -76,6 +111,11 @@ attributes (default `DFLT_MAX_ATTRS`; `None` for no limit) raises `ValueError`,
 before the page is parsed: the memory the parser spends on one tag grows with its
 attribute list (a million attributes cost about half a gigabyte), whatever the size
 of the page.
+
+`normalize` (`html -> html`, default none) runs first, after the size limit: pass
+[`html5lib_normalize()`](#contaix.htmlmd.html5lib_normalize) to have a browser-grade tokenizer read the page before the
+allow-list does, which closes the differences between the stdlib tokenizer and a
+browser’s (needs the optional `html5lib`).
 
 Only `ALLOWED_TAGS` survive, with a few plain attributes (`KEEP_ATTRS`):
 no script, style, frame, form, event handler, `class` or `id`. A link keeps only an

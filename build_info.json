@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-06T21:08:45Z",
+  "built_at": "2026-12-06T21:25:42Z",
   "package": {
     "name": "contaix",
-    "version": "0.0.45",
+    "version": "0.0.46",
     "display_name": "contaix",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "f9b14acfe13b13d3cb889ad4604971ac9237d5be",
-    "short_commit": "f9b14ac",
+    "commit": "e4dbf8d9ba007a2741ed3f6237ea832581c71e64",
+    "short_commit": "e4dbf8d",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/contaix",
-    "commit_url": "https://github.com/addaix/contaix/commit/f9b14acfe13b13d3cb889ad4604971ac9237d5be",
+    "commit_url": "https://github.com/addaix/contaix/commit/e4dbf8d9ba007a2741ed3f6237ea832581c71e64",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/contaix",
-    "sha": "f9b14acfe13b13d3cb889ad4604971ac9237d5be",
+    "sha": "e4dbf8d9ba007a2741ed3f6237ea832581c71e64",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47701605018",
-    "run_url": "https://github.com/addaix/contaix/actions/runs/47701605018",
+    "run_id": "47703519072",
+    "run_url": "https://github.com/addaix/contaix/actions/runs/47703519072",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -56,15 +56,15 @@
   },
   "site": {
     "modules_documented": 12,
-    "objects_documented": 79
+    "objects_documented": 80
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.45",
+    "latest": "0.0.46",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/contaix && cd contaix\ngit checkout f9b14acfe13b13d3cb889ad4604971ac9237d5be\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/contaix && cd contaix\ngit checkout e4dbf8d9ba007a2741ed3f6237ea832581c71e64\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,
