@@ -408,6 +408,70 @@ def _restore_list_code(markdown: str, stash: dict[str, str]) -> str:
     return restored
 
 
+#: text made only of ``*``, ``_`` and spaces: next to the converter's own markers it would fuse
+#: into a rule or into emphasis (``<b>*</b>`` is ``*****``)
+_EMPHASIS_ONLY = re.compile(r"[\s*_]*[*_][\s*_]*")
+
+
+def _text_escape(text: str) -> str:
+    """:func:`scraped.html_markdown.narrow_text_escape`, with a lone ``*`` or ``_`` escaped once.
+
+    ``narrow_text_escape`` escapes such text and then escapes the backslash it just wrote,
+    which leaves a visible backslash and a live ``*``. Everything else is its own work.
+
+    >>> _text_escape("*"), _text_escape(" _ * "), _text_escape("a * b")
+    ('\\\\*', ' \\\\_ \\\\* ', 'a * b')
+    >>> _text_escape("[x]")
+    '\\\\[x\\\\]'
+    """
+    if _EMPHASIS_ONLY.fullmatch(text):
+        return re.sub(r"[*_]", r"\\\g<0>", text)
+    return narrow_text_escape(text)
+
+
+#: a line start (after quote and list markers) where ``#`` is followed by a non-space: no
+#: CommonMark heading, but python-markdown reads ``#hashtag`` as one
+_HASH_START = re.compile(
+    r"^(?P<lead>(?:[ \t]*(?:>[ \t]?|[-*+][ \t]+|\d{1,9}[.)][ \t]+))*[ \t]*)(?P<hash>#{1,6})(?=[^\s#])"
+)
+_FENCE = re.compile(r"^[ \t]*(?P<mark>`{3,}|~{3,})")
+
+
+def _escape_hash_starts(markdown: str) -> str:
+    """Escape a ``#`` that starts a line and is glued to its word (``#hashtag``), outside fences.
+
+    A heading the converter writes is ``# Title`` with a space, so only text is touched.
+
+    >>> print(_escape_hash_starts("#tag one\\n\\n# Title\\n\\n- ##two"))
+    \\#tag one
+    <BLANKLINE>
+    # Title
+    <BLANKLINE>
+    - \\##two
+    >>> print(_escape_hash_starts("```\\n#!/bin/sh\\n```"))
+    ```
+    #!/bin/sh
+    ```
+    """
+    out, fence = [], ""
+    for line in markdown.split("\n"):
+        opening = _FENCE.match(line)
+        if fence:
+            if (
+                opening
+                and opening["mark"][0] == fence[0]
+                and len(opening["mark"]) >= len(fence)
+                and not line.strip(fence[0] + " \t")
+            ):
+                fence = ""
+        elif opening:
+            fence = opening["mark"]
+        else:
+            line = _HASH_START.sub(lambda m: f"{m['lead']}\\{m['hash']}", line, count=1)
+        out.append(line)
+    return "\n".join(out)
+
+
 def html_to_clean_markdown(
     html: str,
     *,
@@ -479,7 +543,7 @@ def html_to_clean_markdown(
             markdownify_options.get("text_escape")
         ):
             markdownify_options.pop("escape_misc", None)
-            markdownify_options["text_escape"] = narrow_text_escape
+            markdownify_options["text_escape"] = _text_escape
     html, list_code = _stash_list_code(html)
     markdown = html_to_markdown_str(
         html,
@@ -488,4 +552,8 @@ def html_to_clean_markdown(
         parser="lxml",
         **markdownify_options,
     )
+    if (
+        sanitize
+    ):  # page text must not become a heading in a renderer that allows ``#tag``
+        markdown = _escape_hash_starts(markdown)
     return _restore_list_code(markdown, list_code).strip()

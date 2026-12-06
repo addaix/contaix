@@ -330,3 +330,81 @@ def test_an_end_tag_with_a_million_attributes_is_refused_too():
     pytest.importorskip("resource")
     flood = "<p>x</p " + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ">"
     assert _grown_kb(lambda: sanitize_html(flood, max_chars=None)) < 100_000
+
+
+# --- markers the converter writes must not combine into structure the page did not intend (#43, item 2)
+
+
+def _rendered(markdown_text):
+    """python-markdown and markdown-it (CommonMark) both read the markdown; return both html strings."""
+    markdown = pytest.importorskip("markdown")
+    mdit = pytest.importorskip("markdown_it").MarkdownIt("commonmark").enable("table")
+    return (
+        markdown.markdown(markdown_text, extensions=["fenced_code", "tables"]),
+        mdit.render(markdown_text),
+    )
+
+
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ("<p><b>a</b>*<b>b</b></p>", "**a**\\***b**"),
+        ("<p><b>a</b>_<b>b</b></p>", "**a**\\_**b**"),
+        ("<p><i>a</i>*<i>b</i></p>", "*a*\\**b*"),
+        ("<p><b>a</b> * <b>b</b></p>", "**a** \\* **b**"),
+        ("<p><b>*</b></p>", "**\\***"),
+        ("<p><b>a</b>**<b>b</b></p>", "**a**\\*\\***b**"),
+    ],
+)
+def test_a_lone_star_or_underscore_between_markers_is_escaped_once(html, expected):
+    out = html_to_clean_markdown(html, sanitize=True)
+    assert out == expected  # one backslash: no stray `\` shown, and the star is not live
+    for shown in _rendered(out):
+        assert "<hr" not in shown and "\\" not in shown, (html, out, shown)
+
+
+def test_a_star_between_bold_tags_shows_as_a_star_not_a_rule_or_a_backslash():
+    out = html_to_clean_markdown("<p><b>a</b>*<b>b</b></p>", sanitize=True)
+    for shown in _rendered(out):
+        assert shown.count("<strong>") == 2 and "*" in shown.replace("<strong>", ""), shown
+
+
+def test_text_before_a_heading_inside_a_link_does_not_open_a_line_with_the_heading():
+    html = "<p><a href='https://example.org/'>lead <span>in</span><h2>Head</h2></a></p>"
+    out = html_to_clean_markdown(html, sanitize=True)
+    assert out == "lead in\n\n## [Head](https://example.org/)"
+    for shown in _rendered(out):
+        assert shown.count("<h2") == 1 and "lead in" in shown and "<h2>lead" not in shown
+
+
+@pytest.mark.parametrize(
+    "html, expected",
+    [
+        ("<p>#hashtag is a tag</p>", "\\#hashtag is a tag"),
+        ("<p>x</p><p>#tag</p>", "x\n\n\\#tag"),
+        ("<p>##tag</p>", "\\##tag"),
+        ("<ul><li>#tag</li></ul>", "* \\#tag"),
+        ("<blockquote><p>#tag</p></blockquote>", "> \\#tag"),
+    ],
+)
+def test_a_hashtag_at_a_line_start_is_text_not_a_heading(html, expected):
+    out = html_to_clean_markdown(html, sanitize=True)
+    assert out == expected
+    for shown in _rendered(out):
+        assert not any(f"<h{n}" in shown for n in range(1, 7)), (html, out, shown)
+
+
+def test_real_headings_and_code_are_not_touched_by_the_hashtag_escape():
+    html = "<h1>Title</h1><pre>#!/bin/sh\n#comment\n</pre><p>a #inline tag</p>"
+    out = html_to_clean_markdown(html, sanitize=True)
+    assert out.startswith("# Title") and "#!/bin/sh\n#comment" in out and "a #inline tag" in out
+    assert "\\#" not in out
+
+
+def test_a_hashtag_inside_list_code_is_code_and_stays_as_written():
+    out = html_to_clean_markdown("<ul><li>x<pre>#!/bin/sh\n#tag\n</pre></li></ul>", sanitize=True)
+    assert "#!/bin/sh" in out and "\\#" not in out
+
+
+def test_without_sanitize_the_output_is_as_before():
+    assert html_to_clean_markdown("<p>#hashtag</p>") == "#hashtag"  # opt-in: untrusted html only
