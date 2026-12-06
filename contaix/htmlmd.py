@@ -408,6 +408,101 @@ def _restore_list_code(markdown: str, stash: dict[str, str]) -> str:
     return restored
 
 
+#: text made only of ``*``, ``_`` and spaces: next to the converter's own markers it would fuse
+#: into a rule or into emphasis (``<b>*</b>`` is ``*****``)
+_EMPHASIS_ONLY = re.compile(r"[\s*_]*[*_][\s*_]*")
+
+
+def _text_escape(text: str) -> str:
+    # TODO: drop this wrapper when scraped fixes the double escape (thorwhalen/scraped#49)
+    """:func:`scraped.html_markdown.narrow_text_escape`, with a lone ``*`` or ``_`` escaped once.
+
+    ``narrow_text_escape`` escapes such text and then escapes the backslash it just wrote,
+    which leaves a visible backslash and a live ``*``. Everything else is its own work.
+
+    >>> _text_escape("*"), _text_escape(" _ * "), _text_escape("a * b")
+    ('\\\\*', ' \\\\_ \\\\* ', 'a * b')
+    >>> _text_escape("[x]")
+    '\\\\[x\\\\]'
+    """
+    if _EMPHASIS_ONLY.fullmatch(text):
+        return re.sub(r"[*_]", r"\\\g<0>", text)
+    return narrow_text_escape(text)
+
+
+_FENCE = re.compile(r"(?P<mark>`{3,}|~{3,})(?P<info>.*)")
+_LIST_MARKER = re.compile(r"(?:[-*+]|\d{1,9}[.)])[ \t]")
+
+
+def _split_prefix(line: str) -> tuple[str, str]:
+    """``(prefix, rest)``: the quote and list markers a line opens with, then the rest.
+
+    Scanned by hand, one pass, so no input can make it backtrack (a regex over the same
+    shape is exponential on nested quotes).
+    """
+    i, n = 0, len(line)
+    while i < n:
+        j = i
+        while j < n and line[j] in " \t":
+            j += 1
+        if line.startswith(">", j):
+            i = j + 1
+            if i < n and line[i] in " \t":
+                i += 1
+        elif (m := _LIST_MARKER.match(line, j)) is not None:
+            i = m.end()
+            while i < n and line[i] in " \t":
+                i += 1
+        else:
+            i = j
+            break
+    return line[:i], line[i:]
+
+
+def _escape_hash_starts(markdown: str) -> str:
+    """Escape a ``#`` that starts a line and is glued to its word (``#hashtag``), outside fences.
+
+    python-markdown reads ``#hashtag`` as a heading, CommonMark does not. A heading the
+    converter writes is ``# Title`` with a space, so only text is touched. Fences are
+    tracked on what follows the quote and list markers, and a backtick fence's info
+    string holds no backtick (so inline code that starts a line is not a fence).
+
+    >>> print(_escape_hash_starts("#tag one\\n\\n# Title\\n\\n- ##two"))
+    \\#tag one
+    <BLANKLINE>
+    # Title
+    <BLANKLINE>
+    - \\##two
+    >>> print(_escape_hash_starts("```\\n#!/bin/sh\\n```"))
+    ```
+    #!/bin/sh
+    ```
+    >>> print(_escape_hash_starts("```x``` y\\n#tag"))
+    ```x``` y
+    \\#tag
+    """
+    out, fence = [], ""
+    for line in markdown.split("\n"):
+        prefix, rest = _split_prefix(line)
+        opening = _FENCE.fullmatch(rest.rstrip("\r"))
+        if fence:
+            if (
+                opening
+                and opening["mark"][0] == fence[0]
+                and len(opening["mark"]) >= len(fence)
+                and not opening["info"].strip()
+            ):
+                fence = ""
+        elif opening and not (opening["mark"][0] == "`" and "`" in opening["info"]):
+            fence = opening["mark"]
+        elif rest.startswith("#"):
+            hashes = len(rest) - len(rest.lstrip("#"))
+            if hashes <= 6 and len(rest) > hashes and not rest[hashes].isspace():
+                line = f"{prefix}\\{rest}"
+        out.append(line)
+    return "\n".join(out)
+
+
 def html_to_clean_markdown(
     html: str,
     *,
@@ -479,7 +574,7 @@ def html_to_clean_markdown(
             markdownify_options.get("text_escape")
         ):
             markdownify_options.pop("escape_misc", None)
-            markdownify_options["text_escape"] = narrow_text_escape
+            markdownify_options["text_escape"] = _text_escape
     html, list_code = _stash_list_code(html)
     markdown = html_to_markdown_str(
         html,
@@ -488,4 +583,8 @@ def html_to_clean_markdown(
         parser="lxml",
         **markdownify_options,
     )
+    if (
+        sanitize
+    ):  # page text must not become a heading in a renderer that allows ``#tag``
+        markdown = _escape_hash_starts(markdown)
     return _restore_list_code(markdown, list_code).strip()
