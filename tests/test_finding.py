@@ -22,7 +22,9 @@ def tree(tmp_path):
     (root / "node_modules").mkdir(parents=True)
     (root / "a").mkdir()
     (root / "a" / "core.md").write_text("Whale songs and the sonar term.")
-    (root / "a" / "copy.md").write_text("Whale songs and the sonar term.")  # same content
+    (root / "a" / "copy.md").write_text(
+        "Whale songs and the sonar term."
+    )  # same content
     (root / "a" / "related.md").write_text("A whale appears, nothing else.")
     (root / "a" / "partial.md").write_text("whalers and whalebone only")
     (root / "a" / "binary.bin").write_bytes(b"whale\0\1\2")
@@ -59,9 +61,14 @@ def test_rings_and_dedupe_on_a_real_tree(tree, tmp_path):
     assert [e["ring"] for e in manifest] == sorted(
         (e["ring"] for e in manifest), key=("core", "related", "doubtful").index
     )
-    written = [json.loads(l) for l in (tmp_path / "out" / "manifest.jsonl").read_text().splitlines()]
+    written = [
+        json.loads(l)
+        for l in (tmp_path / "out" / "manifest.jsonl").read_text().splitlines()
+    ]
     assert written == manifest
-    (log,) = [json.loads(l) for l in (tmp_path / "out" / "log.jsonl").read_text().splitlines()]
+    (log,) = [
+        json.loads(l) for l in (tmp_path / "out" / "log.jsonl").read_text().splitlines()
+    ]
     assert log["rings"] == {"core": 1, "related": 1, "doubtful": 1}
     assert log["recall_hits"] == 4
 
@@ -76,11 +83,18 @@ def test_a_file_that_cannot_be_read_as_text_is_doubtful_and_flagged(tree):
     (entry,) = find_documents(
         "whale", [tree], searcher=fake_searcher([tree / "a" / "binary.bin"])
     )
-    assert (entry["ring"], entry["extraction_empty"], entry["kind"]) == ("doubtful", True, "bin")
+    assert (entry["ring"], entry["extraction_empty"], entry["kind"]) == (
+        "doubtful",
+        True,
+        "bin",
+    )
 
 
 def test_a_searcher_naming_a_missing_file_is_tolerated(tree):
-    assert find_documents("whale", [tree], searcher=fake_searcher([tree / "gone.md"])) == []
+    assert (
+        find_documents("whale", [tree], searcher=fake_searcher([tree / "gone.md"]))
+        == []
+    )
 
 
 def test_an_empty_topic_is_refused(tree):
@@ -104,10 +118,14 @@ def test_rg_searcher_builds_its_command_and_reads_its_exit_codes():
         os.path.join("/x", "b.md"),
     ]
     command = calls[0]
-    assert command[0] == "rg" and "--fixed-strings" in command and "--no-ignore" in command
+    assert (
+        command[0] == "rg" and "--fixed-strings" in command and "--no-ignore" in command
+    )
     assert all(f"!**/{d}/**" in command for d in DFLT_NOISE_DIRS)
     assert command[-3:] == ["--", "t", "."]
-    assert rg_searcher("t", ["/x"], run=lambda c, **k: Done(1), skip_rules=()) == []  # no match
+    assert (
+        rg_searcher("t", ["/x"], run=lambda c, **k: Done(1), skip_rules=()) == []
+    )  # no match
     with pytest.raises(RuntimeError, match="boom"):
         rg_searcher("t", ["/x"], run=lambda c, **k: Done(2), skip_rules=())
 
@@ -131,7 +149,9 @@ def test_mdfind_searcher_queries_text_content_and_drops_noise():
 def test_rg_keeps_gitignored_files_and_matches_noise_below_the_root_only(tmp_path):
     if not shutil.which("rg"):
         pytest.skip("ripgrep is not installed")
-    root = tmp_path / "node_modules" / "proj"  # the root itself sits inside a noise name
+    root = (
+        tmp_path / "node_modules" / "proj"
+    )  # the root itself sits inside a noise name
     (root / "sub").mkdir(parents=True)
     (root / ".gitignore").write_text("ignored.md\n")
     (root / "ignored.md").write_text("whale")
@@ -147,7 +167,9 @@ def test_rg_exit_2_keeps_what_was_found_and_raises_only_when_nothing_was():
         def __init__(self, code, out):
             self.returncode, self.stdout, self.stderr = code, out, "denied"
 
-    assert rg_searcher("t", ["/"], run=lambda c, **k: Done(2, "./a.md\n"), skip_rules=()) == [os.path.join("/", "a.md")]
+    assert rg_searcher(
+        "t", ["/"], run=lambda c, **k: Done(2, "./a.md\n"), skip_rules=()
+    ) == [os.path.join("/", "a.md")]
     with pytest.raises(RuntimeError, match="denied"):
         rg_searcher("t", ["/"], run=lambda c, **k: Done(2, ""), skip_rules=())
 
@@ -191,7 +213,11 @@ def test_the_read_cap_is_reported_and_unspaced_scripts_match(tmp_path):
     (entry,) = find_documents(
         "whale", [root], searcher=fake_searcher([big]), max_read_bytes=20
     )
-    assert (entry["ring"], entry["truncated"], entry["extraction_empty"]) == ("doubtful", True, False)
+    assert (entry["ring"], entry["truncated"], entry["extraction_empty"]) == (
+        "doubtful",
+        True,
+        False,
+    )
 
 
 def test_the_search_log_is_appended_so_it_keeps_its_history(tree, tmp_path):
@@ -205,7 +231,10 @@ def test_the_search_log_is_appended_so_it_keeps_its_history(tree, tmp_path):
 def test_the_default_searcher_on_a_mac_combines_spotlight_and_rg():
     found = default_searcher(system="Darwin", which=lambda c: "/x/" + c)
     assert found.__name__ == "mdfind_searcher+rg_searcher"
-    assert default_searcher(system="Darwin", which=lambda c: c == "mdfind") is mdfind_searcher
+    assert (
+        default_searcher(system="Darwin", which=lambda c: c == "mdfind")
+        is mdfind_searcher
+    )
     assert default_searcher(system="Linux", which=lambda c: "/x/" + c) is rg_searcher
     from contaix.finding import union_searcher
 
@@ -257,7 +286,9 @@ def _spy_rg(files, matches):
 
 def _stat_with(flags_by_name):
     def stat(path):
-        return type("S", (), {"st_flags": flags_by_name.get(os.path.basename(path), 0)})()
+        return type(
+            "S", (), {"st_flags": flags_by_name.get(os.path.basename(path), 0)}
+        )()
 
     return stat
 
@@ -265,7 +296,9 @@ def _stat_with(flags_by_name):
 def test_rg_is_never_handed_a_dataless_file():
     from contaix.cloudstubs import DFLT_DATALESS_RULES, SF_DATALESS
 
-    run, calls = _spy_rg(["here.md", "cloud.md", "sub/also.md"], {"here.md", "cloud.md", "sub/also.md"})
+    run, calls = _spy_rg(
+        ["here.md", "cloud.md", "sub/also.md"], {"here.md", "cloud.md", "sub/also.md"}
+    )
     found = rg_searcher(
         "t",
         ["/x"],
@@ -273,9 +306,14 @@ def test_rg_is_never_handed_a_dataless_file():
         skip_rules=DFLT_DATALESS_RULES,
         stat=_stat_with({"cloud.md": SF_DATALESS}),
     )
-    assert sorted(found) == [os.path.join("/x", "here.md"), os.path.join("/x", "sub/also.md")]
+    assert sorted(found) == [
+        os.path.join("/x", "here.md"),
+        os.path.join("/x", "sub/also.md"),
+    ]
     searched = [a for c in calls if "--files" not in c for a in c[c.index("--") + 2 :]]
-    assert "cloud.md" not in searched and "." not in searched, "an explicit list, without the stub"
+    assert "cloud.md" not in searched and "." not in searched, (
+        "an explicit list, without the stub"
+    )
 
 
 def test_the_listing_is_searched_in_batches():
@@ -284,7 +322,12 @@ def test_the_listing_is_searched_in_batches():
     names = [f"f{i}.md" for i in range(5)]
     run, calls = _spy_rg(names, set(names))
     found = rg_searcher(
-        "t", ["/x"], run=run, skip_rules=DFLT_DATALESS_RULES, stat=_stat_with({}), batch_size=2
+        "t",
+        ["/x"],
+        run=run,
+        skip_rules=DFLT_DATALESS_RULES,
+        stat=_stat_with({}),
+        batch_size=2,
     )
     assert len(found) == 5
     assert len([c for c in calls if "--files" not in c]) == 3
@@ -314,5 +357,90 @@ def test_with_the_real_rg_a_dataless_file_is_left_out_and_noise_still_is(tmp_pat
     for name in ("a.md", "sub/b.md", "cloud.md", ".git/x"):
         (tmp_path / name).write_text("whale")
     stat = _stat_with({"cloud.md": SF_DATALESS})
-    found = rg_searcher("whale", [str(tmp_path)], skip_rules=DFLT_DATALESS_RULES, stat=stat)
+    found = rg_searcher(
+        "whale", [str(tmp_path)], skip_rules=DFLT_DATALESS_RULES, stat=stat
+    )
     assert sorted(os.path.relpath(p, tmp_path) for p in found) == ["a.md", "sub/b.md"]
+
+
+def test_second_ring_finds_files_sharing_the_vocabulary(tmp_path):
+    root = tmp_path / "docs"
+    root.mkdir()
+    for i in range(
+        3
+    ):  # the core ring: each mentions the topic and the shared vocabulary
+        (root / f"core{i}.md").write_text(
+            f"whale project {i}: sonar pings, hydrophone arrays and acoustic tagging"
+        )
+    (root / "adjacent.md").write_text(
+        "slides: sonar pings recorded by the hydrophone array"
+    )
+    (root / "adjacent_copy.md").write_text(
+        "slides: sonar pings recorded by the hydrophone array"
+    )
+    (root / "weak.md").write_text("a sonar mention and groceries, nothing else")
+    for i in range(14):  # the background the vocabulary must be rare in
+        (root / f"other{i}.md").write_text(
+            f"groceries and invoices number {i}, banana bread"
+        )
+    searcher = fake_searcher(root / f"core{i}.md" for i in range(3))
+    manifest = find_documents(
+        "whale",
+        [root],
+        searcher=searcher,
+        second_ring=True,
+        log_path=tmp_path / "log.jsonl",
+    )
+    second = [e for e in manifest if e["ring"] == "second"]
+    assert len(second) == 1  # the two identical adjacent files are one content
+    assert {p.rsplit("/", 1)[-1] for p in second[0]["paths"]} == {
+        "adjacent.md",
+        "adjacent_copy.md",
+    }
+    assert second[0]["vocabulary_hits"] >= 3 and "sonar" in second[0]["terms"]
+    assert [e["ring"] for e in manifest] == ["core"] * 3 + ["second"]
+    log = [
+        json.loads(line) for line in (tmp_path / "log.jsonl").read_text().splitlines()
+    ]
+    assert "sonar" in log[1]["vocabulary"] and log[1]["entries"] == 1
+
+
+def test_second_ring_off_by_default_and_needs_core_files(tmp_path):
+    root = tmp_path / "docs"
+    root.mkdir()
+    (root / "one.md").write_text("whale sonar pings hydrophone")
+    (root / "two.md").write_text("sonar pings hydrophone")
+    searcher = fake_searcher([root / "one.md"])
+    assert [e["ring"] for e in find_documents("whale", [root], searcher=searcher)] == [
+        "core"
+    ]
+    from contaix.secondring import second_ring
+
+    manifest = find_documents("whale", [root], searcher=searcher)
+    entries, report = second_ring(manifest, "whale", [root])
+    assert entries == [] and "fewer than" in report["reason"]
+
+
+def test_second_ring_skips_noise_dirs_and_takes_seams(tmp_path):
+    from contaix.secondring import second_ring
+
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "x.md").write_text("sonar pings hydrophone")
+    manifest = [dict(paths=[str(tmp_path / f"c{i}.md")], ring="core") for i in range(2)]
+    texts = {
+        str(tmp_path / f"c{i}.md"): "whale sonar pings hydrophone" for i in range(2)
+    }
+    texts[str(tmp_path / "far.md")] = "sonar pings hydrophone only"
+    for i in range(4):
+        texts[str(tmp_path / f"o{i}.md")] = "banana bread"
+    (tmp_path / "far.md").write_text("x")
+    entries, report = second_ring(
+        manifest,
+        "whale",
+        [tmp_path],
+        read_text=lambda p: texts.get(str(p), ""),
+        list_files=lambda roots, *, noise_dirs, max_files: list(texts),
+        min_terms=2,
+    )
+    assert [e["paths"][0].rsplit("/", 1)[-1] for e in entries] == ["far.md"]
+    assert set(report["vocabulary"]) == {"sonar", "pings", "hydrophone"}
