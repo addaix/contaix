@@ -152,7 +152,7 @@ manifest = find_documents(
 judge_sample(manifest, judge=lambda entry: True, n=20)  # precision of the core ring
 ```
 
-Recall by `mdfind` plus `rg` on macOS, else `rg` (pass `searcher=` for another); the default reader handles plain text, pass `read_text=` to rank PDF/Office files; whole-word and hint matching give each file a ring (`core`, `related`, `doubtful`); identical content is kept once with all its paths.
+Recall by `mdfind` plus `rg` on macOS, else `rg` (pass `searcher=` for another); the default reader (`document_reader`) handles plain text and extracts PDF, Office and notebook text with `bytes_to_markdown`'s converters that are installed (a kind without one stays `extraction_empty`; pass `read_text=` for another reader); whole-word and hint matching give each file a ring (`core`, `related`, `doubtful`); identical content is kept once with all its paths. Cloud stubs (a `.gdoc` pointer, an iCloud `.name.icloud` placeholder, a macOS dataless file) are never read, since reading would download them: they are found by file name, kept in the `doubtful` ring with a `cloud_stub` entry (`rule`, and the document id when the pointer has one), and the rules are data (`cloud_stub_rules=`, see `contaix.cloudstubs`).
 
 ## Package Map
 
@@ -163,6 +163,7 @@ contaix/
   markdown.py      # bytes_to_markdown (delegates to dn.src)
   urls.py          # extract_urls, verify_urls, download_articles
   finding.py       # find_documents, judge_sample (local files about a topic)
+  cloudstubs.py    # rules for pointer/placeholder files found by name, never read
   aggregation.py   # aggregate_store with deduplication and chunking
   util.py          # markdown_of_site, scrape utilities, clipboard helpers
   skills.py        # discover/install OTHER ecosystem packages' skills
