@@ -64,14 +64,18 @@ A thin wrapper over `scraped.html_markdown.html_to_markdown_str()` (with the
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.htmlmd.sanitize_html(text, \*, rewrite_src=<function <lambda>>, rewrite_href=None, max_depth=100, max_span=100, max_chars=20000000)
+### contaix.htmlmd.sanitize_html(text, \*, rewrite_src=<function <lambda>>, rewrite_href=None, max_depth=100, max_span=100, max_chars=20000000, max_attrs=1000)
 
 The content of an html page as a safe fragment: structure and words, nothing live.
 
 A page longer than `max_chars` (default `DFLT_MAX_CHARS`; `None` for no limit)
 raises `ValueError` before anything is parsed: the cost of parsing untrusted html grows
 with its size (a tag with a million attributes cost 800 MB), so the limit is the caller’s
-to set, not a silent truncation.
+to set, not a silent truncation. For the same reason a tag with more than `max_attrs`
+attributes (default `DFLT_MAX_ATTRS`; `None` for no limit) raises `ValueError`,
+before the page is parsed: the memory the parser spends on one tag grows with its
+attribute list (a million attributes cost about half a gigabyte), whatever the size
+of the page.
 
 Only `ALLOWED_TAGS` survive, with a few plain attributes (`KEEP_ATTRS`):
 no script, style, frame, form, event handler, `class` or `id`. A link keeps only an
