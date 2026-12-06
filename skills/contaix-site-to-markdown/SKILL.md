@@ -1,6 +1,6 @@
 ---
-name: contaix-docs-to-markdown
-description: Convert a documentation website into a single, clean markdown file. Use when the user provides a documentation URL and wants it as markdown, or says "get me the docs", "download documentation", "make a markdown of this site", "aggregate these docs", or gives a URL to a docs site. Also use for converting API reference sites, developer guides, product documentation, or knowledge bases.
+name: contaix-site-to-markdown
+description: Convert a documentation WEB SITE (a URL) into a single, clean markdown file; for files on disk (PDF, PPTX, DOCX, XLSX, notebooks) use contaix-files-to-markdown instead. Use when the user provides a documentation URL and wants it as markdown, or says "get me the docs", "download documentation", "make a markdown of this site", "aggregate these docs", or gives a URL to a docs site. Also use for converting API reference sites, developer guides, product documentation, or knowledge bases.
 argument-hint: <URL of documentation site>
 ---
 
