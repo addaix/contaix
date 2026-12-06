@@ -170,26 +170,39 @@ def sanitize_html(
     ] = []  # `<!--<script>` seen inside a dropped script: one end tag to ignore
 
     class Cleaner(HTMLParser):
+        def _refuse_flood(self, i, name_at):
+            """Count the attributes of the tag at ``i`` with the parser's own patterns,
+            stopping at the limit, *before* the parser builds them: its memory (and its
+            regex's) grows with a tag's attributes, so the limit cannot wait for
+            ``handle_starttag``. Called only for real tags (no comment, script or style
+            content), and the patterns end where the parser ends the tag."""
+            if max_attrs is None or _TAGFIND is None:
+                return
+            raw = self.rawdata
+            near = raw[i : i + 2 * max_attrs + 2]  # a tag this short cannot have too many
+            end = near.find(">")
+            if end >= 0 and '"' not in near[:end] and "'" not in near[:end]:
+                return
+            found = _TAGFIND.match(raw, name_at)
+            if not found:
+                return
+            k, n = found.end(), 0
+            while (attr := _ATTRFIND.match(raw, k)) and attr.end() > k:
+                n += 1
+                if n > max_attrs:
+                    raise ValueError(
+                        f"a <{found.group(1).lower()}> tag has more than "
+                        f"{max_attrs:,} attributes (max_attrs=None lifts it)"
+                    )
+                k = attr.end()
+
         def parse_starttag(self, i):
-            # Count the attributes with the parser's own patterns, stopping at the limit,
-            # *before* it builds the list: its memory (and its regex's) grows with a
-            # tag's attributes, so the limit cannot wait for ``handle_starttag``. The
-            # parser calls this only for real start tags (no comment, script or style
-            # content), and the patterns end where it ends the tag.
-            if max_attrs is not None and _TAGFIND is not None:
-                raw = self.rawdata
-                found = _TAGFIND.match(raw, i + 1)
-                if found:
-                    k, n = found.end(), 0
-                    while (attr := _ATTRFIND.match(raw, k)) and attr.end() > k:
-                        n += 1
-                        if n > max_attrs:
-                            raise ValueError(
-                                f"a <{found.group(1).lower()}> tag has more than "
-                                f"{max_attrs:,} attributes (max_attrs=None lifts it)"
-                            )
-                        k = attr.end()
+            self._refuse_flood(i, i + 1)
             return super().parse_starttag(i)
+
+        def parse_endtag(self, i):  # the parser tokenizes an end tag's attributes too
+            self._refuse_flood(i, i + 2)
+            return super().parse_endtag(i)
 
         def handle_starttag(self, tag, attrs):
             if max_attrs is not None and len(attrs) > max_attrs:  # the backstop

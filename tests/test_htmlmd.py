@@ -324,3 +324,9 @@ def test_code_in_a_quoted_list_cannot_break_out_in_commonmark(outer, lst):
 def test_a_token_that_finds_no_line_comes_back_as_escaped_text():
     md = html_to_clean_markdown("<table><tr><td><ul><li>a<pre>x [y](z)</pre></li></ul></td></tr></table>")
     assert "codeblock" not in md and "x \\[y\\](z)" in md
+
+
+def test_an_end_tag_with_a_million_attributes_is_refused_too():
+    pytest.importorskip("resource")
+    flood = "<p>x</p " + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ">"
+    assert _grown_kb(lambda: sanitize_html(flood, max_chars=None)) < 100_000
