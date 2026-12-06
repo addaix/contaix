@@ -85,7 +85,9 @@ _HEAD_TAGS = frozenset("title meta link style script base noscript template".spl
 try:  # the stdlib parser's own start-tag patterns, for the attribute cap's early exit
     from html.parser import attrfind_tolerant as _ATTRFIND
     from html.parser import tagfind_tolerant as _TAGFIND
-except ImportError:  # pragma: no cover  (a Python that renamed them: the cap then counts after parsing)
+except (
+    ImportError
+):  # pragma: no cover  (a Python that renamed them: the cap then counts after parsing)
     _ATTRFIND = _TAGFIND = None
 
 
@@ -179,7 +181,9 @@ def sanitize_html(
             if max_attrs is None or _TAGFIND is None:
                 return
             raw = self.rawdata
-            near = raw[i : i + 2 * max_attrs + 2]  # a tag this short cannot have too many
+            near = raw[
+                i : i + 2 * max_attrs + 2
+            ]  # a tag this short cannot have too many
             end = near.find(">")
             if end >= 0 and '"' not in near[:end] and "'" not in near[:end]:
                 return
@@ -356,7 +360,9 @@ def _restore_list_code(markdown: str, stash: dict[str, str]) -> str:
     """
     if not stash:
         return markdown
-    token = re.compile(r"^(?P<prefix>[ >]*)(?P<marker>(?:[*+-]|\d+[.)]) +)?(?P<t>codeblock[0-9a-f]{24}) *$")
+    token = re.compile(
+        r"^(?P<prefix>[ >]*)(?P<marker>(?:[*+-]|\d+[.)]) +)?(?P<t>codeblock[0-9a-f]{24}) *$"
+    )
     lines = markdown.split("\n")
     out: list[str] = []
     for n, line in enumerate(lines):
@@ -369,19 +375,36 @@ def _restore_list_code(markdown: str, stash: dict[str, str]) -> str:
         prefix = m["prefix"]
         if m["marker"] or ">" in prefix:  # keep a fence where an indent cannot say it
             width = len(prefix) + len(m["marker"] or "")
-            pad = prefix + " " * len(m["marker"] or "") if ">" in prefix else " " * width
-            fence = "`" * max(3, 1 + max((len(r) for c in code_lines for r in re.findall("`+", c)), default=0))
+            pad = (
+                prefix + " " * len(m["marker"] or "") if ">" in prefix else " " * width
+            )
+            fence = "`" * max(
+                3,
+                1
+                + max(
+                    (len(r) for c in code_lines for r in re.findall("`+", c)), default=0
+                ),
+            )
             first = prefix + m["marker"] if m["marker"] else pad
-            out += [f"{first}{fence}", *[f"{pad}{c}" for c in code_lines], f"{pad}{fence}"]
+            out += [
+                f"{first}{fence}",
+                *[f"{pad}{c}" for c in code_lines],
+                f"{pad}{fence}",
+            ]
         else:
             pad = " " * (4 * -(-(len(prefix) + 4) // 4))
             out += [f"{pad}{c}" if c.strip() else "" for c in code_lines]
         if n + 1 < len(lines) and lines[n + 1].strip():
             out.append("")  # python-markdown ends the block only at a blank line
     restored = "\n".join(out)
-    for token_, code in stash.items():  # a token no line held (a table cell, a link): as text
+    for (
+        token_,
+        code,
+    ) in stash.items():  # a token no line held (a table cell, a link): as text
         if token_ in restored:
-            restored = restored.replace(token_, narrow_text_escape(" ".join(code.split())))
+            restored = restored.replace(
+                token_, narrow_text_escape(" ".join(code.split()))
+            )
     return restored
 
 
