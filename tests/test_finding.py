@@ -1,0 +1,233 @@
+"""``find_documents`` on a synthetic tree built in the test; nothing outside tmp is read."""
+
+import json
+import os
+import shutil
+
+import pytest
+
+from contaix.finding import (
+    DFLT_NOISE_DIRS,
+    default_searcher,
+    find_documents,
+    judge_sample,
+    mdfind_searcher,
+    rg_searcher,
+)
+
+
+@pytest.fixture
+def tree(tmp_path):
+    root = tmp_path / "docs"
+    (root / "node_modules").mkdir(parents=True)
+    (root / "a").mkdir()
+    (root / "a" / "core.md").write_text("Whale songs and the sonar term.")
+    (root / "a" / "copy.md").write_text("Whale songs and the sonar term.")  # same content
+    (root / "a" / "related.md").write_text("A whale appears, nothing else.")
+    (root / "a" / "partial.md").write_text("whalers and whalebone only")
+    (root / "a" / "binary.bin").write_bytes(b"whale\0\1\2")
+    (root / "node_modules" / "noise.md").write_text("whale in a vendored folder")
+    (root / "a" / "other.md").write_text("nothing about it")
+    return root
+
+
+def fake_searcher(paths):
+    return lambda topic, roots, *, noise_dirs: list(paths)
+
+
+def test_rings_and_dedupe_on_a_real_tree(tree, tmp_path):
+    if not shutil.which("rg"):
+        pytest.skip("ripgrep is not installed")
+    manifest = find_documents(
+        "whale",
+        [tree],
+        hints=["sonar"],
+        searcher=rg_searcher,
+        manifest_path=tmp_path / "out" / "manifest.jsonl",
+        log_path=tmp_path / "out" / "log.jsonl",
+    )
+    by_name = {q.rsplit("/", 1)[-1]: e for e in manifest for q in e["paths"]}
+    assert by_name["core.md"]["ring"] == "core"
+    assert sorted(p.rsplit("/", 1)[-1] for p in by_name["core.md"]["paths"]) == [
+        "copy.md",
+        "core.md",
+    ]  # one entry, every path
+    assert by_name["related.md"]["ring"] == "related"
+    assert by_name["partial.md"]["ring"] == "doubtful"  # "whalers" is not the word
+    assert "binary.bin" not in by_name  # rg does not search binary files
+    assert "noise.md" not in by_name and "other.md" not in by_name
+    assert [e["ring"] for e in manifest] == sorted(
+        (e["ring"] for e in manifest), key=("core", "related", "doubtful").index
+    )
+    written = [json.loads(l) for l in (tmp_path / "out" / "manifest.jsonl").read_text().splitlines()]
+    assert written == manifest
+    (log,) = [json.loads(l) for l in (tmp_path / "out" / "log.jsonl").read_text().splitlines()]
+    assert log["rings"] == {"core": 1, "related": 1, "doubtful": 1}
+    assert log["recall_hits"] == 4
+
+
+def test_without_hints_a_whole_word_match_is_core(tree):
+    paths = [tree / "a" / "related.md"]
+    (entry,) = find_documents("whale", [tree], searcher=fake_searcher(paths))
+    assert entry["ring"] == "core"
+
+
+def test_a_file_that_cannot_be_read_as_text_is_doubtful_and_flagged(tree):
+    (entry,) = find_documents(
+        "whale", [tree], searcher=fake_searcher([tree / "a" / "binary.bin"])
+    )
+    assert (entry["ring"], entry["extraction_empty"], entry["kind"]) == ("doubtful", True, "bin")
+
+
+def test_a_searcher_naming_a_missing_file_is_tolerated(tree):
+    assert find_documents("whale", [tree], searcher=fake_searcher([tree / "gone.md"])) == []
+
+
+def test_an_empty_topic_is_refused(tree):
+    with pytest.raises(ValueError, match="topic"):
+        find_documents("  ", [tree], searcher=fake_searcher([]))
+
+
+def test_rg_searcher_builds_its_command_and_reads_its_exit_codes():
+    calls = []
+
+    class Done:
+        def __init__(self, code, out=""):
+            self.returncode, self.stdout, self.stderr = code, out, "boom"
+
+    def run(command, **kw):
+        calls.append(command)
+        return Done(0, "./a.md\n./b.md\n")
+
+    assert rg_searcher("t", ["/x"], run=run) == [
+        os.path.join("/x", "a.md"),
+        os.path.join("/x", "b.md"),
+    ]
+    command = calls[0]
+    assert command[0] == "rg" and "--fixed-strings" in command and "--no-ignore" in command
+    assert all(f"!**/{d}/**" in command for d in DFLT_NOISE_DIRS)
+    assert command[-3:] == ["--", "t", "."]
+    assert rg_searcher("t", ["/x"], run=lambda c, **k: Done(1)) == []  # no match
+    with pytest.raises(RuntimeError, match="boom"):
+        rg_searcher("t", ["/x"], run=lambda c, **k: Done(2))
+
+
+def test_mdfind_searcher_queries_text_content_and_drops_noise():
+    seen = []
+
+    class Done:
+        returncode, stderr = 0, ""
+        stdout = "/r/a.pdf\n/r/node_modules/x.pdf\n"
+
+    def run(command, **kw):
+        seen.append(command)
+        return Done()
+
+    assert mdfind_searcher('say "hi"', ["/r"], run=run) == ["/r/a.pdf"]
+    assert seen[0][:3] == ["mdfind", "-onlyin", "/r"]
+    assert seen[0][3] == 'kMDItemTextContent == "*say \\"hi\\"*"cd'
+
+
+def test_rg_keeps_gitignored_files_and_matches_noise_below_the_root_only(tmp_path):
+    if not shutil.which("rg"):
+        pytest.skip("ripgrep is not installed")
+    root = tmp_path / "node_modules" / "proj"  # the root itself sits inside a noise name
+    (root / "sub").mkdir(parents=True)
+    (root / ".gitignore").write_text("ignored.md\n")
+    (root / "ignored.md").write_text("whale")
+    (root / "sub" / "kept.md").write_text("whale")
+    (root / "node_modules").mkdir()
+    (root / "node_modules" / "noise.md").write_text("whale")
+    found = {p.rsplit("/", 1)[-1] for p in rg_searcher("whale", [root])}
+    assert found == {"ignored.md", "kept.md"}
+
+
+def test_rg_exit_2_keeps_what_was_found_and_raises_only_when_nothing_was():
+    class Done:
+        def __init__(self, code, out):
+            self.returncode, self.stdout, self.stderr = code, out, "denied"
+
+    assert rg_searcher("t", ["/"], run=lambda c, **k: Done(2, "./a.md\n")) == [os.path.join("/", "a.md")]
+    with pytest.raises(RuntimeError, match="denied"):
+        rg_searcher("t", ["/"], run=lambda c, **k: Done(2, ""))
+
+
+def test_a_root_that_is_not_a_folder_is_refused(tree):
+    with pytest.raises(NotADirectoryError):
+        find_documents("whale", [tree / "missing"], searcher=fake_searcher([]))
+    with pytest.raises(NotADirectoryError):
+        find_documents("whale", [tree / "a" / "core.md"], searcher=fake_searcher([]))
+
+
+def test_an_unreadable_file_is_skipped_and_logged_not_fatal(tree, tmp_path):
+    good, gone = tree / "a" / "core.md", tree / "a" / "vanished.md"
+    log = tmp_path / "log.jsonl"
+    manifest = find_documents(
+        "whale", [tree], searcher=fake_searcher([good, gone]), log_path=log
+    )
+    assert [e["paths"] for e in manifest] == [[str(good)]]
+
+
+def test_paths_are_absolute_and_symlinks_resolve_to_one_file(tree):
+    link = tree / "link.md"
+    link.symlink_to(tree / "a" / "core.md")
+    manifest = find_documents(
+        "whale", [tree], searcher=fake_searcher([link, tree / "a" / "core.md"])
+    )
+    assert len(manifest) == 1 and manifest[0]["paths"] == [str(tree / "a" / "core.md")]
+
+
+def test_the_read_cap_is_reported_and_unspaced_scripts_match(tmp_path):
+    root = tmp_path / "r"
+    root.mkdir()
+    big = root / "big.md"
+    big.write_text("x" * 50 + " whale")  # the topic lies beyond a 20-byte read
+    cjk = root / "cjk.md"
+    cjk.write_text("鯨の歌")
+    manifest = find_documents(
+        "鯨", [root], searcher=fake_searcher([cjk]), max_read_bytes=20
+    )
+    assert manifest[0]["ring"] == "core"
+    (entry,) = find_documents(
+        "whale", [root], searcher=fake_searcher([big]), max_read_bytes=20
+    )
+    assert (entry["ring"], entry["truncated"], entry["extraction_empty"]) == ("doubtful", True, False)
+
+
+def test_the_search_log_is_appended_so_it_keeps_its_history(tree, tmp_path):
+    log = tmp_path / "log.jsonl"
+    for _ in range(2):
+        find_documents(" whale ", [tree], searcher=fake_searcher([]), log_path=log)
+    rows = [json.loads(l) for l in log.read_text().splitlines()]
+    assert len(rows) == 2 and rows[0]["topic"] == "whale"
+
+
+def test_the_default_searcher_on_a_mac_combines_spotlight_and_rg():
+    found = default_searcher(system="Darwin", which=lambda c: "/x/" + c)
+    assert found.__name__ == "mdfind_searcher+rg_searcher"
+    assert default_searcher(system="Darwin", which=lambda c: c == "mdfind") is mdfind_searcher
+    assert default_searcher(system="Linux", which=lambda c: "/x/" + c) is rg_searcher
+    from contaix.finding import union_searcher
+
+    one = lambda t, r, **k: ["/a", "/b"]
+    two = lambda t, r, **k: ["/b", "/c"]
+    assert union_searcher(one, two)("t", []) == ["/a", "/b", "/c"]
+
+
+def test_default_searcher_without_any_tool_says_what_to_install():
+    with pytest.raises(RuntimeError, match="ripgrep"):
+        default_searcher(system="Linux", which=lambda c: None)
+
+
+def test_judge_sample_is_reproducible_and_logged(tmp_path):
+    manifest = [dict(paths=[f"/f{i}"], ring="core") for i in range(30)]
+    manifest += [dict(paths=["/d"], ring="doubtful")]
+    judge = lambda e: int(e["paths"][0][2:] or 0) % 2 == 0
+    log = tmp_path / "j.jsonl"
+    one = judge_sample(manifest, judge, n=10, seed=3, log_path=log)
+    two = judge_sample(manifest, judge, n=10, seed=3)
+    assert one["judgments"] == two["judgments"]  # fixed seed, same draw
+    assert one["sample_size"] == 10 and 0 <= one["precision"] <= 1
+    assert all(j["paths"] != ["/d"] for j in one["judgments"])  # only the core ring
+    assert json.loads(log.read_text())["relevant"] == one["relevant"]
+    assert judge_sample([], judge)["precision"] is None
