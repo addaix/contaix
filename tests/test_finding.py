@@ -99,7 +99,7 @@ def test_rg_searcher_builds_its_command_and_reads_its_exit_codes():
         calls.append(command)
         return Done(0, "./a.md\n./b.md\n")
 
-    assert rg_searcher("t", ["/x"], run=run) == [
+    assert rg_searcher("t", ["/x"], run=run, skip_rules=()) == [
         os.path.join("/x", "a.md"),
         os.path.join("/x", "b.md"),
     ]
@@ -107,9 +107,9 @@ def test_rg_searcher_builds_its_command_and_reads_its_exit_codes():
     assert command[0] == "rg" and "--fixed-strings" in command and "--no-ignore" in command
     assert all(f"!**/{d}/**" in command for d in DFLT_NOISE_DIRS)
     assert command[-3:] == ["--", "t", "."]
-    assert rg_searcher("t", ["/x"], run=lambda c, **k: Done(1)) == []  # no match
+    assert rg_searcher("t", ["/x"], run=lambda c, **k: Done(1), skip_rules=()) == []  # no match
     with pytest.raises(RuntimeError, match="boom"):
-        rg_searcher("t", ["/x"], run=lambda c, **k: Done(2))
+        rg_searcher("t", ["/x"], run=lambda c, **k: Done(2), skip_rules=())
 
 
 def test_mdfind_searcher_queries_text_content_and_drops_noise():
@@ -147,9 +147,9 @@ def test_rg_exit_2_keeps_what_was_found_and_raises_only_when_nothing_was():
         def __init__(self, code, out):
             self.returncode, self.stdout, self.stderr = code, out, "denied"
 
-    assert rg_searcher("t", ["/"], run=lambda c, **k: Done(2, "./a.md\n")) == [os.path.join("/", "a.md")]
+    assert rg_searcher("t", ["/"], run=lambda c, **k: Done(2, "./a.md\n"), skip_rules=()) == [os.path.join("/", "a.md")]
     with pytest.raises(RuntimeError, match="denied"):
-        rg_searcher("t", ["/"], run=lambda c, **k: Done(2, ""))
+        rg_searcher("t", ["/"], run=lambda c, **k: Done(2, ""), skip_rules=())
 
 
 def test_a_root_that_is_not_a_folder_is_refused(tree):
@@ -231,3 +231,88 @@ def test_judge_sample_is_reproducible_and_logged(tmp_path):
     assert all(j["paths"] != ["/d"] for j in one["judgments"])  # only the core ring
     assert json.loads(log.read_text())["relevant"] == one["relevant"]
     assert judge_sample([], judge)["precision"] is None
+
+
+# --- rg never opens a dataless file (contaix#51) ---
+
+
+class _Done:
+    def __init__(self, out="", code=0):
+        self.returncode, self.stdout, self.stderr = code, out, ""
+
+
+def _spy_rg(files, matches):
+    """A fake ``rg``: ``--files`` lists ``files``; a search answers the listed files in ``matches``."""
+    calls = []
+
+    def run(command, **kw):
+        calls.append(command)
+        if "--files" in command:
+            return _Done("\n".join(files))
+        searched = command[command.index("--") + 2 :]
+        return _Done("\n".join(f for f in searched if f in matches), 0)
+
+    return run, calls
+
+
+def _stat_with(flags_by_name):
+    def stat(path):
+        return type("S", (), {"st_flags": flags_by_name.get(os.path.basename(path), 0)})()
+
+    return stat
+
+
+def test_rg_is_never_handed_a_dataless_file():
+    from contaix.cloudstubs import DFLT_DATALESS_RULES, SF_DATALESS
+
+    run, calls = _spy_rg(["here.md", "cloud.md", "sub/also.md"], {"here.md", "cloud.md", "sub/also.md"})
+    found = rg_searcher(
+        "t",
+        ["/x"],
+        run=run,
+        skip_rules=DFLT_DATALESS_RULES,
+        stat=_stat_with({"cloud.md": SF_DATALESS}),
+    )
+    assert sorted(found) == [os.path.join("/x", "here.md"), os.path.join("/x", "sub/also.md")]
+    searched = [a for c in calls if "--files" not in c for a in c[c.index("--") + 2 :]]
+    assert "cloud.md" not in searched and "." not in searched, "an explicit list, without the stub"
+
+
+def test_the_listing_is_searched_in_batches():
+    from contaix.cloudstubs import DFLT_DATALESS_RULES
+
+    names = [f"f{i}.md" for i in range(5)]
+    run, calls = _spy_rg(names, set(names))
+    found = rg_searcher(
+        "t", ["/x"], run=run, skip_rules=DFLT_DATALESS_RULES, stat=_stat_with({}), batch_size=2
+    )
+    assert len(found) == 5
+    assert len([c for c in calls if "--files" not in c]) == 3
+
+
+def test_without_rules_rg_walks_the_tree_itself_as_before():
+    run, calls = _spy_rg([], set())
+    rg_searcher("t", ["/x"], run=run, skip_rules=())
+    assert len(calls) == 1 and calls[0][-1] == "."
+
+
+def test_the_default_skips_dataless_files_on_macos_only():
+    run, calls = _spy_rg(["a.md"], {"a.md"})
+    rg_searcher("t", ["/x"], run=run, system="Linux")
+    assert len(calls) == 1 and calls[0][-1] == "."
+    run, calls = _spy_rg(["a.md"], {"a.md"})
+    rg_searcher("t", ["/x"], run=run, system="Darwin", stat=_stat_with({}))
+    assert any("--files" in c for c in calls)
+
+
+@pytest.mark.skipif(shutil.which("rg") is None, reason="needs ripgrep")
+def test_with_the_real_rg_a_dataless_file_is_left_out_and_noise_still_is(tmp_path):
+    from contaix.cloudstubs import DFLT_DATALESS_RULES, SF_DATALESS
+
+    (tmp_path / "sub").mkdir()
+    (tmp_path / ".git").mkdir()
+    for name in ("a.md", "sub/b.md", "cloud.md", ".git/x"):
+        (tmp_path / name).write_text("whale")
+    stat = _stat_with({"cloud.md": SF_DATALESS})
+    found = rg_searcher("whale", [str(tmp_path)], skip_rules=DFLT_DATALESS_RULES, stat=stat)
+    assert sorted(os.path.relpath(p, tmp_path) for p in found) == ["a.md", "sub/b.md"]

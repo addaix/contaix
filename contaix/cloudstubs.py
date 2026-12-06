@@ -61,6 +61,12 @@ DFLT_CLOUD_STUB_RULES: tuple[dict, ...] = (
     dict(name="dataless", stat_flags=SF_DATALESS),
 )
 
+#: The rules of :data:`DFLT_CLOUD_STUB_RULES` that need the file's flags: a file they match
+#: has no bytes on this disk, and a searcher that opens it makes macOS download it.
+DFLT_DATALESS_RULES: tuple[dict, ...] = tuple(
+    rule for rule in DFLT_CLOUD_STUB_RULES if rule.get("stat_flags")
+)
+
 StatFn = Callable[[str], object]
 
 

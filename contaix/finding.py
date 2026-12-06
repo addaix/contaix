@@ -16,10 +16,11 @@ The procedure, one seam per stage:
 3. **Dedupe** by sha256, keeping every path of identical content.
 4. **Cloud stubs** (:mod:`contaix.cloudstubs`): ``.gdoc`` pointers and dataless
    placeholders are not read by this module (reading would download them), so they are
-   catalogued by name, with their document id, in the ``doubtful`` ring. A *searcher*
-   that opens files (``rg``) can still make macOS fetch a dataless file: over an iCloud or
-   Dropbox folder use ``searcher=mdfind_searcher`` (it queries the index) or add the
-   folder to ``noise_dirs``.
+   catalogued by name, with their document id, in the ``doubtful`` ring. ``rg_searcher``
+   lists the files first and never hands ``rg`` a dataless one (on macOS; its
+   ``skip_rules``), so a search over an iCloud or Dropbox folder does not download what the
+   person left in the cloud. A searcher of your own that opens files should do the same, or
+   use ``searcher=mdfind_searcher`` (it queries the index) over such folders.
 5. **Manifest and search log**, written as JSONL when paths are given.
 
 :func:`judge_sample` measures precision: it draws ``n`` entries with a fixed seed, asks
@@ -55,6 +56,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 from contaix.cloudstubs import (
+    DFLT_DATALESS_RULES,
     DFLT_CLOUD_STUB_RULES,
     rule_for,
     stub_entry,
@@ -78,6 +80,8 @@ DFLT_NOISE_DIRS = (
     ".cargo",
 )
 DFLT_MAX_READ_BYTES = 2_000_000  # of each file, for the precision stage
+#: How many files one ``rg`` call is handed when the files are listed first (argv is bounded).
+DFLT_RG_BATCH = 500
 DFLT_SAMPLE_SIZE = 20
 DFLT_SEED = 0
 RINGS = ("core", "related", "doubtful")
@@ -94,34 +98,83 @@ def _expand(roots: Iterable[str | Path]) -> list[str]:
 
 
 def rg_searcher(
-    topic, roots, *, noise_dirs=DFLT_NOISE_DIRS, run=subprocess.run, rg="rg"
+    topic,
+    roots,
+    *,
+    noise_dirs=DFLT_NOISE_DIRS,
+    run=subprocess.run,
+    rg="rg",
+    skip_rules: Sequence[dict] | None = None,
+    stat=os.stat,
+    batch_size: int = DFLT_RG_BATCH,
+    system=None,
 ) -> list[str]:
     """Recall with ripgrep: files whose text contains ``topic`` (case-insensitive,
     literal) under each root, skipping ``noise_dirs`` below the root and ignoring
     ``.gitignore``-style files (an ignored file is still the person's document).
     Binary files are not searched. ``run`` is the subprocess seam.
 
+    ``rg`` opens every file it searches, and opening a *dataless* file (an iCloud or
+    Dropbox online-only file) makes macOS download it. So where ``skip_rules`` is not
+    empty (default: :data:`~contaix.cloudstubs.DFLT_DATALESS_RULES` on macOS, none
+    elsewhere) the files are listed first (``rg --files``), those a rule matches (by
+    ``stat``) are dropped, and ``rg`` searches the rest as an explicit list, ``batch_size``
+    at a time. Dropped files have no text to find; ``find_documents`` catalogues them by
+    name.
+
     A root that errors (permission denied on some file) still yields what ``rg`` found;
     the error is logged and only a run that found nothing and failed raises."""
-    command = [
-        rg, "--files-with-matches", "--ignore-case", "--fixed-strings",
-        "--no-ignore", "--hidden",
+    if skip_rules is None:
+        on_mac = (system or platform.system()) == "Darwin"
+        skip_rules = DFLT_DATALESS_RULES if on_mac else ()
+    base = [
+        rg, "--ignore-case", "--fixed-strings", "--no-ignore", "--hidden",
     ]  # fmt: skip
     for name in noise_dirs:
-        command += ["--glob", f"!**/{name}/**"]
-    command += ["--", topic, "."]
+        base += ["--glob", f"!**/{name}/**"]
     found: list[str] = []
     for root in _expand(roots):
-        done = run(command, capture_output=True, text=True, cwd=root)
-        lines = [line for line in done.stdout.splitlines() if line]
-        if done.returncode not in (0, 1) and not lines:  # 1 means "no match"
-            raise RuntimeError(f"rg failed ({done.returncode}): {done.stderr.strip()}")
-        if done.returncode == 2:
-            _log.warning(
-                "rg reported errors under %s: %s", root, done.stderr.strip()[:200]
+        if skip_rules:
+            candidates = _readable_files(
+                root, base, run=run, skip_rules=skip_rules, stat=stat
             )
-        found += [os.path.join(root, line.removeprefix("./")) for line in lines]
+            chunks = [
+                candidates[i : i + batch_size]
+                for i in range(0, len(candidates), batch_size)
+            ]
+        else:
+            chunks = [["."]]
+        for chunk in chunks:
+            command = [*base, "--files-with-matches", "--", topic, *chunk]
+            done = run(command, capture_output=True, text=True, cwd=root)
+            lines = [line for line in done.stdout.splitlines() if line]
+            if done.returncode not in (0, 1) and not lines:  # 1 means "no match"
+                raise RuntimeError(
+                    f"rg failed ({done.returncode}): {done.stderr.strip()}"
+                )
+            if done.returncode == 2:
+                _log.warning(
+                    "rg reported errors under %s: %s", root, done.stderr.strip()[:200]
+                )
+            found += [os.path.join(root, line.removeprefix("./")) for line in lines]
     return found
+
+
+def _readable_files(root, base, *, run, skip_rules, stat) -> list[str]:
+    """The files under ``root`` (relative paths) that no ``skip_rules`` rule matches.
+
+    Listed by ``rg --files`` with the same globs the search uses, so the two agree on
+    what is below ``root``; nothing here opens a file (``stat`` does not download).
+    """
+    done = run([*base, "--files"], capture_output=True, text=True, cwd=root)
+    names = [line for line in done.stdout.splitlines() if line]
+    if done.returncode not in (0, 1) and not names:
+        raise RuntimeError(f"rg failed ({done.returncode}): {done.stderr.strip()}")
+    return [
+        name
+        for name in names
+        if rule_for(os.path.join(root, name), rules=skip_rules, stat=stat) is None
+    ]
 
 
 def mdfind_searcher(
