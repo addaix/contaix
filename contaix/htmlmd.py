@@ -82,64 +82,11 @@ _HIDING_STYLE = re.compile(
 _HEAD_TAGS = frozenset("title meta link style script base noscript template".split())
 
 
-_TAG_OPEN = re.compile(r"<!--|<[A-Za-z]")
-_QUOTE_OR_END = re.compile(r"[>\"']")
-#: one attribute as the stdlib parser reads it: separators, a name, an optional value
-_ATTRIBUTE = re.compile(r"""[\s/]*[^\s/>=][^\s/>=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?""")
-
-
-def _refuse_attribute_floods(text: str, max_attrs: int) -> None:
-    """Raise ``ValueError`` for a tag with more than ``max_attrs`` attributes, before parsing.
-
-    The stdlib parser builds the whole attribute list of a tag (and spends memory in its
-    regex on the way) before anything can count it, so the limit has to be applied to the
-    raw text. Each tag is found the way the parser finds it (a quoted ``>`` does not end
-    it) and only a tag too long to have few attributes is counted, attribute by
-    attribute, stopping at the limit: the work and the memory stay bounded whatever the
-    separators (spaces, ``/``, nothing after a closing quote) or the page's size.
-
-    >>> _refuse_attribute_floods("<p " + " ".join("abcdef"[i % 6] + str(i) for i in range(500)) + ">", 100)
-    Traceback (most recent call last):
-    ...
-    ValueError: a <p> tag has more than 100 attributes (max_attrs=None lifts it)
-    >>> _refuse_attribute_floods("<p title='" + "word " * 500 + "'>", 100)
-    """
-    pos = 0
-    while (opened := _TAG_OPEN.search(text, pos)) is not None:
-        if opened.group() == "<!--":  # a comment holds no tags
-            close = text.find("-->", opened.end())
-            pos = len(text) if close < 0 else close + 3
-            continue
-        i = opened.end()
-        while True:  # to the ``>`` that ends the tag, skipping quoted values
-            stop = _QUOTE_OR_END.search(text, i)
-            if stop is None:
-                end = len(text)
-                break
-            if stop.group() == ">":
-                end = stop.end()
-                break
-            close = text.find(stop.group(), stop.end())
-            if close < 0:
-                end = len(text)
-                break
-            i = close + 1
-        pos = end
-        name = re.match(r"<([A-Za-z][^\s/>]*)", text[opened.start() : opened.start() + 64])[1].lower()
-        if name in ("script", "style"):  # the parser reads their content as text, not tags
-            close = re.compile(rf"</{name}", re.I).search(text, end)
-            pos = len(text) if close is None else close.start()
-        if end - opened.start() <= 2 * max_attrs:  # an attribute takes two characters
-            continue
-        k, n = opened.end(), 0
-        while k < end and (m := _ATTRIBUTE.match(text, k, end)) and m.end() > k:
-            n += 1
-            if n > max_attrs:
-                raise ValueError(
-                    f"a <{name}> tag has more than {max_attrs:,} attributes "
-                    "(max_attrs=None lifts it)"
-                )
-            k = m.end()
+try:  # the stdlib parser's own start-tag patterns, for the attribute cap's early exit
+    from html.parser import attrfind_tolerant as _ATTRFIND
+    from html.parser import tagfind_tolerant as _TAGFIND
+except ImportError:  # pragma: no cover  (a Python that renamed them: the cap then counts after parsing)
+    _ATTRFIND = _TAGFIND = None
 
 
 def _visible(text: str) -> str:
@@ -223,7 +170,33 @@ def sanitize_html(
     ] = []  # `<!--<script>` seen inside a dropped script: one end tag to ignore
 
     class Cleaner(HTMLParser):
+        def parse_starttag(self, i):
+            # Count the attributes with the parser's own patterns, stopping at the limit,
+            # *before* it builds the list: its memory (and its regex's) grows with a
+            # tag's attributes, so the limit cannot wait for ``handle_starttag``. The
+            # parser calls this only for real start tags (no comment, script or style
+            # content), and the patterns end where it ends the tag.
+            if max_attrs is not None and _TAGFIND is not None:
+                raw = self.rawdata
+                found = _TAGFIND.match(raw, i + 1)
+                if found:
+                    k, n = found.end(), 0
+                    while (attr := _ATTRFIND.match(raw, k)) and attr.end() > k:
+                        n += 1
+                        if n > max_attrs:
+                            raise ValueError(
+                                f"a <{found.group(1).lower()}> tag has more than "
+                                f"{max_attrs:,} attributes (max_attrs=None lifts it)"
+                            )
+                        k = attr.end()
+            return super().parse_starttag(i)
+
         def handle_starttag(self, tag, attrs):
+            if max_attrs is not None and len(attrs) > max_attrs:  # the backstop
+                raise ValueError(
+                    f"a <{tag}> tag has {len(attrs):,} attributes, over the limit of "
+                    f"{max_attrs:,} (max_attrs=None lifts it)"
+                )
             if tag == "body" and skip and skip[0] in ("head", "title"):
                 skip.clear()  # </head> or </title> was left out: the body starts here
             if skip and skip[0] == "head" and tag not in _HEAD_TAGS:
@@ -313,8 +286,6 @@ def sanitize_html(
             if tag in VOID_TAGS or tag in ("svg", "math"):
                 self.handle_endtag(tag)
 
-    if max_attrs is not None:
-        _refuse_attribute_floods(text, max_attrs)
     cleaner = Cleaner(convert_charrefs=True)
     cleaner.feed(text)
     cleaner.close()
@@ -385,7 +356,7 @@ def _restore_list_code(markdown: str, stash: dict[str, str]) -> str:
         prefix = m["prefix"]
         if m["marker"] or ">" in prefix:  # keep a fence where an indent cannot say it
             width = len(prefix) + len(m["marker"] or "")
-            pad = " " * width if ">" not in prefix else prefix
+            pad = prefix + " " * len(m["marker"] or "") if ">" in prefix else " " * width
             fence = "`" * max(3, 1 + max((len(r) for c in code_lines for r in re.findall("`+", c)), default=0))
             first = prefix + m["marker"] if m["marker"] else pad
             out += [f"{first}{fence}", *[f"{pad}{c}" for c in code_lines], f"{pad}{fence}"]
@@ -394,7 +365,11 @@ def _restore_list_code(markdown: str, stash: dict[str, str]) -> str:
             out += [f"{pad}{c}" if c.strip() else "" for c in code_lines]
         if n + 1 < len(lines) and lines[n + 1].strip():
             out.append("")  # python-markdown ends the block only at a blank line
-    return "\n".join(out)
+    restored = "\n".join(out)
+    for token_, code in stash.items():  # a token no line held (a table cell, a link): as text
+        if token_ in restored:
+            restored = restored.replace(token_, narrow_text_escape(" ".join(code.split())))
+    return restored
 
 
 def html_to_clean_markdown(

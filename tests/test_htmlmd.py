@@ -283,3 +283,44 @@ def test_long_values_and_unrelated_text_are_not_floods():
     assert sanitize_html('<svg><path d="' + "M1 2 " * 20000 + '"/></svg><p>ok</p>') == "<p>ok</p>"
     assert sanitize_html("<p>if x &lt; y then " + "word " * 20000 + "</p>").startswith("<p>if x")
     assert sanitize_html("<script>if(a<b){" + " x " * 20000 + "}</script><p>ok</p>").endswith("<p>ok</p>")
+
+
+@pytest.mark.parametrize(
+    "opener",
+    ["<!--> ", "<!---> ", "<script/> ", "<textarea><!--</textarea> ", "<xmp><!--</xmp> "],
+    ids=["comment-gt", "comment-dash-gt", "script-slash", "textarea", "xmp"],
+)
+def test_the_parsers_own_idea_of_a_tag_decides_what_is_counted(opener):
+    """A flood the parser reads as a tag is refused whatever came before it (a review's bypasses)."""
+    pytest.importorskip("resource")
+    flood = opener + "<p " + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ">x</p>"
+    assert _grown_kb(lambda: sanitize_html(flood, max_chars=None)) < 100_000
+
+
+@pytest.mark.parametrize("opener", ['<x a=b"> ', '<p "> '], ids=["stray-quote", "bare-quote"])
+def test_a_stray_quote_makes_what_follows_text_not_a_flood(opener):
+    """The parser takes quotes as delimiters only after ``=``: the attributes here are text."""
+    text = opener + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ' "'
+    assert "a0=1" in sanitize_html(text, max_chars=None)
+
+
+def test_a_script_body_and_comment_are_not_scanned_as_tags():
+    big = " x " * 20000
+    assert sanitize_html("<script>if(a<b){" + big + "}</script><p>ok</p>") == "<p>ok</p>"
+    assert sanitize_html("<!-- <b " + big + " --><p>ok</p>") == "<p>ok</p>"
+
+
+@pytest.mark.parametrize("outer", ["<blockquote>{}</blockquote>", "{}"])
+@pytest.mark.parametrize("lst", ["ul", "ol"])
+def test_code_in_a_quoted_list_cannot_break_out_in_commonmark(outer, lst):
+    md_it = pytest.importorskip("markdown_it")
+    payload = "<img src=x onerror=alert(1)>"
+    html_ = outer.format(f"<{lst}><li><pre>{payload.replace('<', '&lt;').replace('>', '&gt;')}</pre></li></{lst}>")
+    md = html_to_clean_markdown(html_, sanitize=True)
+    rendered = md_it.MarkdownIt("commonmark").render(md)  # html disabled in "zero"; here: commonmark allows raw html
+    assert "<img" not in rendered.replace("&lt;img", "")
+
+
+def test_a_token_that_finds_no_line_comes_back_as_escaped_text():
+    md = html_to_clean_markdown("<table><tr><td><ul><li>a<pre>x [y](z)</pre></li></ul></td></tr></table>")
+    assert "codeblock" not in md and "x \\[y\\](z)" in md
