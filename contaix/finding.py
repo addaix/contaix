@@ -15,8 +15,11 @@ The procedure, one seam per stage:
    PDF, Office and notebook text with ``contaix``'s own ``bytes_to_markdown`` converters.
 3. **Dedupe** by sha256, keeping every path of identical content.
 4. **Cloud stubs** (:mod:`contaix.cloudstubs`): ``.gdoc`` pointers and dataless
-   placeholders cannot be read (reading would download them), so they are catalogued by
-   name, with their document id, in the ``doubtful`` ring.
+   placeholders are not read by this module (reading would download them), so they are
+   catalogued by name, with their document id, in the ``doubtful`` ring. A *searcher*
+   that opens files (``rg``) can still make macOS fetch a dataless file: over an iCloud or
+   Dropbox folder use ``searcher=mdfind_searcher`` (it queries the index) or add the
+   folder to ``noise_dirs``.
 5. **Manifest and search log**, written as JSONL when paths are given.
 
 :func:`judge_sample` measures precision: it draws ``n`` entries with a fixed seed, asks
@@ -214,14 +217,24 @@ DFLT_BINARY_SUFFIXES = frozenset(
 )
 
 
-def _default_converters() -> dict[str, Callable[[bytes], str]]:
-    """``bytes_to_markdown``'s converters by suffix (those whose libraries are installed),
-    with PDF OCR off: ranking a folder is not the place to OCR every scanned page."""
+#: The converters used by default: those that run in this process. ``bytes_to_markdown``
+#: also converts e-books, ODT, RTF and HTML by running ``pandoc`` or ``calibre`` with no
+#: time limit, which a ranking pass over a whole home folder must not do unasked: pass
+#: ``converters=`` to opt in.
+DFLT_CONVERTED_SUFFIXES = ("pdf", "docx", "xlsx", "pptx", "ipynb")
+
+
+def _default_converters(
+    suffixes: Iterable[str] = DFLT_CONVERTED_SUFFIXES,
+) -> dict[str, Callable[[bytes], str]]:
+    """``bytes_to_markdown``'s converters for ``suffixes`` (those whose libraries are
+    installed), with PDF OCR off: ranking a folder is not the place to OCR every scanned
+    page."""
     try:
         from dn import src
     except ImportError:  # pragma: no cover - dn is a dependency
         return {}
-    converters = dict(src.dflt_converters)
+    converters = {k: v for k, v in src.dflt_converters.items() if k in set(suffixes)}
     if "pdf" in converters and hasattr(src, "pdf_to_markdown"):
         converters["pdf"] = functools.partial(src.pdf_to_markdown, ocr=False)
     return converters
@@ -235,12 +248,13 @@ def document_reader(
     binary_suffixes: Iterable[str] = DFLT_BINARY_SUFFIXES,
 ) -> TextReader:
     """The default ``read_text``: plain text as :func:`read_text_file` does, and for a
-    suffix that ``converters`` knows (PDF, Word, Excel, PowerPoint, notebooks...) the
-    converted Markdown.
+    suffix that ``converters`` knows (PDF, Word, Excel, PowerPoint, notebooks) the
+    converted Markdown, cut to ``max_bytes`` characters.
 
-    ``converters`` maps a suffix (no dot) to ``bytes -> str``; the default is
-    ``dn.src.dflt_converters`` (what ``contaix.bytes_to_markdown`` uses) with PDF OCR
-    off. A converter whose library is not installed is simply absent, so that kind (any of
+    ``converters`` maps a suffix (no dot) to ``bytes -> str``; the default is the
+    in-process subset of ``dn.src.dflt_converters`` (what ``contaix.bytes_to_markdown``
+    uses; :data:`DFLT_CONVERTED_SUFFIXES`) with PDF OCR off. There is no time limit on a
+    conversion: a pathological file (a zip bomb under ``max_convert_bytes``) can be slow. A converter whose library is not installed is simply absent, so that kind (any of
     ``binary_suffixes``) stays ``extraction_empty`` and its raw bytes are never ranked (no
     new dependency). A conversion that raises, or a file over
     ``max_convert_bytes``, reads as ``""`` and is logged, never raised: one bad file must
@@ -268,7 +282,7 @@ def document_reader(
                 if Path(path).stat().st_size <= max_convert_bytes:
                     text = convert(Path(path).read_bytes())
                     if text:
-                        return text
+                        return text[:max_bytes]
             except Exception as error:  # noqa: BLE001 - a converter is foreign code
                 _log.warning(
                     "cannot convert %s: %s: %s", path, type(error).__name__, error
@@ -336,7 +350,7 @@ def find_documents(
     (core first) then path, with ``paths`` (every absolute, symlink-resolved path of
     that content), ``sha256``, ``kind`` (suffix), ``size``, ``ring``,
     ``hints_present``, ``extraction_empty`` (the text could not be read, so the ring is
-    only the recall stage's guess) and ``truncated`` (the file is longer than
+    only the recall stage's guess) and ``truncated`` (the text reached
     ``max_read_bytes``, so a topic further in was not seen).
 
     ``read_text`` (``path -> text``) is the precision stage's reader: the default is
@@ -366,7 +380,11 @@ def find_documents(
     found = list(searcher(topic, roots, noise_dirs=noise_dirs))
     if cloud_stub_rules:
         found += stub_name_hits(
-            topic, roots, noise_dirs=noise_dirs, rules=cloud_stub_rules, stat=stat
+            topic,
+            roots,
+            skip=lambda directory: _in_noise(directory, noise_dirs),
+            rules=cloud_stub_rules,
+            stat=stat,
         )
     hits = sorted({str(Path(p).resolve()) for p in found})
     by_hash: dict[str, dict] = {}
@@ -400,7 +418,7 @@ def find_documents(
             ring=ring,
             hints_present=present,
             extraction_empty=not text,
-            truncated=size > max_read_bytes,
+            truncated=len(text.encode("utf-8", "replace")) >= max_read_bytes,
         )
     manifest = sorted(
         by_hash.values(), key=lambda e: (RINGS.index(e["ring"]), e["paths"][0])

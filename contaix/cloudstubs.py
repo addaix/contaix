@@ -15,7 +15,12 @@ kind, each with a ``name`` and any of
   file);
 - ``stat_flags``: a bit mask; the file's ``st_flags`` (macOS/BSD) must have one of its bits;
 - ``pointer``: the pointer file is small JSON; read it (at most
-  :data:`DFLT_MAX_POINTER_BYTES`) for ``doc_id`` and ``url``.
+  :data:`DFLT_MAX_POINTER_BYTES`) for its ``doc_id``.
+
+A file named like a pointer but holding real text is still catalogued as a stub (with no
+``doc_id``): the name is the rule. The catalogue keeps the document id and nothing else
+of a pointer (no URL, no account email, no resource key: older pointers carry them in
+the query string).
 
 >>> rule_for("/x/Notes.gdoc", stat=lambda p: type("S", (), {"st_flags": 0})())["name"]
 'google-docs-pointer'
@@ -26,10 +31,13 @@ True
 """
 
 import json
+import logging
 import os
 import re
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
+
+_log = logging.getLogger(__name__)
 
 #: macOS ``SF_DATALESS``: the file's data is not on this disk (it is fetched when read).
 SF_DATALESS = 0x40000000
@@ -95,9 +103,9 @@ def rule_for(
 
 
 def read_pointer(path: str | Path, *, max_bytes: int = DFLT_MAX_POINTER_BYTES) -> dict:
-    """``doc_id`` and ``url`` of a JSON pointer file (a ``.gdoc``); ``{}`` when it has
-    neither or is not small JSON. Nothing else is kept: pointers also hold an account
-    email, which a catalogue has no use for."""
+    """The ``doc_id`` of a JSON pointer file (a ``.gdoc``); ``{}`` when it has none or is
+    not small JSON. Nothing else is kept: pointers also hold an account email and a URL
+    that may carry one, which a catalogue has no use for."""
     try:
         with open(path, "rb") as file:
             data = json.loads(file.read(max_bytes))
@@ -105,9 +113,8 @@ def read_pointer(path: str | Path, *, max_bytes: int = DFLT_MAX_POINTER_BYTES) -
         return {}
     if not isinstance(data, dict):
         return {}
-    return {
-        key: data[key] for key in ("doc_id", "url") if isinstance(data.get(key), str)
-    }
+    doc_id = data.get("doc_id")
+    return {"doc_id": doc_id} if isinstance(doc_id, str) and doc_id else {}
 
 
 def stub_entry(
@@ -140,25 +147,35 @@ def stub_name_hits(
     topic: str,
     roots: Iterable[str | Path],
     *,
-    noise_dirs: Iterable[str],
+    skip: Callable[[str], bool] = lambda relative_dir: False,
     rules: Sequence[dict] = DFLT_CLOUD_STUB_RULES,
     stat: StatFn = os.stat,
 ) -> list[str]:
     """Stubs whose **file name** contains ``topic`` (case-insensitive) under ``roots``.
 
     A stub has no text for a searcher to find, so the name is all the recall stage has.
-    Folders in ``noise_dirs`` are not entered; only files whose name already contains
-    the topic are stat'ed.
+    A folder is not entered when ``skip(path relative to its root)`` says so (the noise
+    folders); only files whose name already contains the topic are stat'ed. A folder
+    that cannot be listed is logged and skipped.
     """
     needle = topic.casefold()
-    noise = {n.strip("/") for n in noise_dirs}
     found: list[str] = []
     for root in roots:
-        for folder, dirs, files in os.walk(os.path.expanduser(str(root))):
-            dirs[:] = [d for d in dirs if d not in noise]
+        root = os.path.expanduser(str(root))
+        for folder, dirs, files in os.walk(root, onerror=_warn_unlistable):
+            relative = os.path.relpath(folder, root)
+            dirs[:] = [
+                d
+                for d in dirs
+                if not skip(d if relative == "." else os.path.join(relative, d))
+            ]
             for name in files:
                 if needle in name.casefold():
                     path = os.path.join(folder, name)
                     if rule_for(path, rules=rules, stat=stat) is not None:
                         found.append(path)
     return found
+
+
+def _warn_unlistable(error: OSError) -> None:
+    _log.warning("cannot list %s: %s", error.filename, error.strerror)

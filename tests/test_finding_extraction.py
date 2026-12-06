@@ -152,12 +152,46 @@ def test_a_file_over_the_conversion_limit_is_not_converted(tmp_path):
     assert read(tmp_path / "big.pdf") == "" and not calls
 
 
-def test_the_default_converters_leave_ocr_off():
+def test_the_default_pdf_converter_never_engages_ocr(monkeypatch):
     pytest.importorskip("pypdf")
+    from dn import src
+
     from contaix.finding import _default_converters
 
-    pdf = _default_converters()["pdf"]
-    assert pdf.keywords == {"ocr": False}
+    def forbidden(*args, **kwargs):
+        raise AssertionError("OCR was engaged")
+
+    monkeypatch.setattr(src, "ocr_is_available", forbidden)
+    monkeypatch.setattr(src, "ocr_pdf_pages", forbidden)
+    blank_page = tiny_pdf("")  # no text: 'auto' would OCR it
+    _default_converters()["pdf"](blank_page)  # does not raise
+
+
+def test_the_default_converters_are_the_in_process_ones_not_pandoc_or_calibre():
+    from contaix.finding import DFLT_CONVERTED_SUFFIXES, _default_converters
+
+    table = _default_converters()
+    assert set(table) <= set(DFLT_CONVERTED_SUFFIXES)
+    assert not {"epub", "odt", "rtf", "mobi", "html"} & set(table)
+    assert set(_default_converters(["epub"])) <= {"epub"}  # opt in by naming the suffix
+
+
+def test_converted_text_is_cut_and_marked_truncated_like_plain_text(tmp_path):
+    (tmp_path / "long.pdf").write_bytes(b"x")
+    (tmp_path / "plain.md").write_text("whale " * 100)
+    read = document_reader(converters={"pdf": lambda b: "whale " * 100}, max_bytes=50)
+    (a, b) = find_documents(
+        "whale", [tmp_path], searcher=only_searcher(tmp_path / "long.pdf", tmp_path / "plain.md"),
+        read_text=read, max_read_bytes=50, **NO_STUBS,
+    )  # fmt: skip
+    assert a["truncated"] and b["truncated"]
+    (short,) = find_documents(
+        "whale", [tmp_path], searcher=only_searcher(tmp_path / "long.pdf"),
+        read_text=document_reader(converters={"pdf": lambda b: "whale"}), **NO_STUBS,
+    )  # fmt: skip
+    assert not short[
+        "truncated"
+    ]  # a 1 KB PDF read whole is not truncated whatever its size
 
 
 # --------------------------------------------------------------------------- cloud stubs
@@ -189,21 +223,19 @@ def test_rules_are_data_a_caller_can_extend():
     assert rule_for("/x/a.url", stat=flags(0)) is None
 
 
-def test_a_pointer_gives_its_doc_id_and_url_and_nothing_else(tmp_path):
+def test_a_pointer_gives_its_doc_id_and_nothing_else(tmp_path):
     pointer = tmp_path / "Plan.gdoc"
     pointer.write_text(
         json.dumps(
             {
                 "doc_id": "abc123",
-                "url": "https://docs.google.com/document/d/abc123",
+                "url": "https://docs.google.com/document/d/abc123/edit?authuser=someone@example.org",
+                "resource_key": "k",
                 "email": "someone@example.org",
             }
         )
     )
-    assert read_pointer(pointer) == {
-        "doc_id": "abc123",
-        "url": "https://docs.google.com/document/d/abc123",
-    }
+    assert read_pointer(pointer) == {"doc_id": "abc123"}
     (tmp_path / "bad.gdoc").write_text("not json")
     assert (
         read_pointer(tmp_path / "bad.gdoc")
@@ -241,7 +273,8 @@ def test_stubs_are_catalogued_by_name_never_read_or_hashed(tmp_path):
         "dataless",
     }
     gdoc = next(e for e in manifest if e["kind"] == "gdoc")
-    assert gdoc["cloud_stub"]["doc_id"] == "abc123" and "email" not in json.dumps(gdoc)
+    assert gdoc["cloud_stub"] == {"rule": "google-docs-pointer", "doc_id": "abc123"}
+    assert "someone@example.org" not in json.dumps(gdoc)
     assert all(
         e["sha256"] is None and e["ring"] == "doubtful" and e["extraction_empty"]
         for e in manifest
@@ -255,7 +288,9 @@ def test_a_stub_is_found_by_its_file_name_when_no_searcher_can_see_it(tmp_path):
     (tmp_path / "other.gdoc").write_text("{}")
     (tmp_path / "whale.md").write_text("a plain file named for the topic")
     stat = flags(0)
-    hits = stub_name_hits("WHALE", [tmp_path], noise_dirs=["node_modules"], stat=stat)
+    hits = stub_name_hits(
+        "WHALE", [tmp_path], skip=lambda d: d == "node_modules", stat=stat
+    )
     assert [os.path.basename(h) for h in hits] == [".Whale deck.key.icloud"]
     (entry,) = find_documents("whale", [tmp_path], searcher=only_searcher(), stat=stat)
     assert entry["cloud_stub"] == {
@@ -285,3 +320,31 @@ def test_the_search_log_counts_the_stubs(tmp_path):
         log_path=log,
     )
     assert json.loads(log.read_text())["cloud_stubs"] == 1
+
+
+def test_noise_folders_given_as_paths_are_pruned_in_the_stub_walk(tmp_path):
+    (tmp_path / "Library" / "Caches").mkdir(parents=True)
+    (tmp_path / "Library" / "Caches" / "whale.gdoc").write_text("{}")
+    (tmp_path / "Library" / "keep").mkdir()
+    (tmp_path / "Library" / "keep" / "whale.gdoc").write_text("{}")
+    manifest = find_documents(
+        "whale",
+        [tmp_path],
+        searcher=only_searcher(),
+        stat=flags(0),
+        noise_dirs=["Library/Caches"],
+    )
+    assert [e["paths"][0].split(str(tmp_path))[1] for e in manifest] == [
+        "/Library/keep/whale.gdoc"
+    ]
+
+
+def test_an_unlistable_folder_is_logged_not_fatal(tmp_path, caplog):
+    root = tmp_path / "r"
+    root.mkdir()
+    (root / "whale.gdoc").write_text("{}")
+    missing = tmp_path / "gone"
+    with caplog.at_level("WARNING"):
+        hits = stub_name_hits("whale", [missing, root], stat=flags(0))
+    assert [os.path.basename(h) for h in hits] == ["whale.gdoc"]
+    assert "cannot list" in caplog.text
