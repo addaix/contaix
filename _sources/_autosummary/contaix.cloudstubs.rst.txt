@@ -9,6 +9,7 @@ contaix.cloudstubs
    .. autosummary::
    
       SF_DATALESS
+      DFLT_DATALESS_RULES
    
    .. rubric:: Functions
 

@@ -9,6 +9,7 @@ contaix.finding
    .. autosummary::
    
       DFLT_NOISE_DIRS
+      DFLT_RG_BATCH
       Searcher
       TextReader
       DFLT_BINARY_SUFFIXES

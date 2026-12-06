@@ -34,8 +34,9 @@ True
 
 ### Module Attributes
 
-| [`SF_DATALESS`](#contaix.cloudstubs.SF_DATALESS)   | the file's data is not on this disk (it is fetched when read).   |
-|----------------------------------------------------------------|------------------------------------------------------------------|
+| [`SF_DATALESS`](#contaix.cloudstubs.SF_DATALESS)         | the file's data is not on this disk (it is fetched when read).                                     |
+|----------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| [`DFLT_DATALESS_RULES`](#contaix.cloudstubs.DFLT_DATALESS_RULES) | a file they match has no bytes on this disk, and a searcher that opens it makes macOS download it. |
 
 ### Functions
 
@@ -44,6 +45,14 @@ True
 | [`rule_for`](#contaix.cloudstubs.rule_for)(path, \*[, rules, stat])                | The first rule `path` matches, with what the name told (`real`), or None.                      |
 | [`stub_entry`](#contaix.cloudstubs.stub_entry)(path, rule, \*[, size, read_pointer]) | The manifest entry of a stub: found by name, never read (beyond a small pointer).              |
 | [`stub_name_hits`](#contaix.cloudstubs.stub_name_hits)(topic, roots, \*[, skip, ...])    | Stubs whose **file name** contains `topic` (case-insensitive) under `roots`.                   |
+
+### contaix.cloudstubs.DFLT_DATALESS_RULES *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[dict](https://docs.python.org/3/builtins/stdtypes.html#dict), ...]* *= ({'name': 'dataless', 'stat_flags': 1073741824},)*
+
+a file they match
+has no bytes on this disk, and a searcher that opens it makes macOS download it.
+
+* **Type:**
+  The rules of `DFLT_CLOUD_STUB_RULES` that need the file’s flags
 
 ### contaix.cloudstubs.SF_DATALESS *= 1073741824*
 

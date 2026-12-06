@@ -295,6 +295,9 @@ the query string).</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#contaix.cloudstubs.SF_DATALESS" title="contaix.cloudstubs.SF_DATALESS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SF_DATALESS</span></code></a></p></td>
 <td><p>the file's data is not on this disk (it is fetched when read).</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#contaix.cloudstubs.DFLT_DATALESS_RULES" title="contaix.cloudstubs.DFLT_DATALESS_RULES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_DATALESS_RULES</span></code></a></p></td>
+<td><p>a file they match has no bytes on this disk, and a searcher that opens it makes macOS download it.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -317,6 +320,18 @@ the query string).</p>
 </tbody>
 </table>
 </div>
+<dl class="py data">
+<dt class="sig sig-object py" id="contaix.cloudstubs.DFLT_DATALESS_RULES">
+<span class="sig-prename descclassname"><span class="pre">contaix.cloudstubs.</span></span><span class="sig-name descname"><span class="pre">DFLT_DATALESS_RULES</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">({'name':</span> <span class="pre">'dataless',</span> <span class="pre">'stat_flags':</span> <span class="pre">1073741824},)</span></span><a class="headerlink" href="#contaix.cloudstubs.DFLT_DATALESS_RULES" title="Link to this definition">¶</a></dt>
+<dd><p>a file they match
+has no bytes on this disk, and a searcher that opens it makes macOS download it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The rules of <code class="xref py py-data docutils literal notranslate"><span class="pre">DFLT_CLOUD_STUB_RULES</span></code> that need the file’s flags</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="contaix.cloudstubs.SF_DATALESS">
 <span class="sig-prename descclassname"><span class="pre">contaix.cloudstubs.</span></span><span class="sig-name descname"><span class="pre">SF_DATALESS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1073741824</span></span><a class="headerlink" href="#contaix.cloudstubs.SF_DATALESS" title="Link to this definition">¶</a></dt>
@@ -434,6 +449,7 @@ that cannot be listed is logged and skipped.</p>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">contaix.cloudstubs</a><ul>
+<li><a class="reference internal" href="#contaix.cloudstubs.DFLT_DATALESS_RULES"><code class="docutils literal notranslate"><span class="pre">DFLT_DATALESS_RULES</span></code></a></li>
 <li><a class="reference internal" href="#contaix.cloudstubs.SF_DATALESS"><code class="docutils literal notranslate"><span class="pre">SF_DATALESS</span></code></a></li>
 <li><a class="reference internal" href="#contaix.cloudstubs.read_pointer"><code class="docutils literal notranslate"><span class="pre">read_pointer()</span></code></a></li>
 <li><a class="reference internal" href="#contaix.cloudstubs.rule_for"><code class="docutils literal notranslate"><span class="pre">rule_for()</span></code></a></li>
@@ -450,7 +466,7 @@ that cannot be listed is logged and skipped.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=330037c1"></script>
+</div><script src="../_static/documentation_options.js?v=db237671"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

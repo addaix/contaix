@@ -278,10 +278,11 @@ PDF, Office and notebook text with <code class="docutils literal notranslate"><s
 <li><p><strong>Dedupe</strong> by sha256, keeping every path of identical content.</p></li>
 <li><p><strong>Cloud stubs</strong> (<a class="reference internal" href="contaix.cloudstubs.html#module-contaix.cloudstubs" title="contaix.cloudstubs"><code class="xref py py-mod docutils literal notranslate"><span class="pre">contaix.cloudstubs</span></code></a>): <code class="docutils literal notranslate"><span class="pre">.gdoc</span></code> pointers and dataless
 placeholders are not read by this module (reading would download them), so they are
-catalogued by name, with their document id, in the <code class="docutils literal notranslate"><span class="pre">doubtful</span></code> ring. A <em>searcher</em>
-that opens files (<code class="docutils literal notranslate"><span class="pre">rg</span></code>) can still make macOS fetch a dataless file: over an iCloud or
-Dropbox folder use <code class="docutils literal notranslate"><span class="pre">searcher=mdfind_searcher</span></code> (it queries the index) or add the
-folder to <code class="docutils literal notranslate"><span class="pre">noise_dirs</span></code>.</p></li>
+catalogued by name, with their document id, in the <code class="docutils literal notranslate"><span class="pre">doubtful</span></code> ring. <code class="docutils literal notranslate"><span class="pre">rg_searcher</span></code>
+lists the files first and never hands <code class="docutils literal notranslate"><span class="pre">rg</span></code> a dataless one (on macOS; its
+<code class="docutils literal notranslate"><span class="pre">skip_rules</span></code>), so a search over an iCloud or Dropbox folder does not download what the
+person left in the cloud. A searcher of your own that opens files should do the same, or
+use <code class="docutils literal notranslate"><span class="pre">searcher=mdfind_searcher</span></code> (it queries the index) over such folders.</p></li>
 <li><p><strong>Manifest and search log</strong>, written as JSONL when paths are given.</p></li>
 </ol>
 <p><a class="reference internal" href="#contaix.finding.judge_sample" title="contaix.finding.judge_sample"><code class="xref py py-func docutils literal notranslate"><span class="pre">judge_sample()</span></code></a> measures precision: it draws <code class="docutils literal notranslate"><span class="pre">n</span></code> entries with a fixed seed, asks
@@ -307,16 +308,19 @@ topic’s vocabulary, found from terms co-occurring in the first ring).</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#contaix.finding.DFLT_NOISE_DIRS" title="contaix.finding.DFLT_NOISE_DIRS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_NOISE_DIRS</span></code></a></p></td>
 <td><p>Folders that hold no one's documents (build output, caches, vendored code).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#contaix.finding.Searcher" title="contaix.finding.Searcher"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Searcher</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#contaix.finding.DFLT_RG_BATCH" title="contaix.finding.DFLT_RG_BATCH"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_RG_BATCH</span></code></a></p></td>
+<td><p>How many files one <code class="docutils literal notranslate"><span class="pre">rg</span></code> call is handed when the files are listed first (argv is bounded).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#contaix.finding.Searcher" title="contaix.finding.Searcher"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Searcher</span></code></a></p></td>
 <td><p>the recall stage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#contaix.finding.TextReader" title="contaix.finding.TextReader"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TextReader</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#contaix.finding.TextReader" title="contaix.finding.TextReader"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TextReader</span></code></a></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">-&gt;</span> <span class="pre">text</span></code> (&quot;&quot; when the file cannot be read as text).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#contaix.finding.DFLT_BINARY_SUFFIXES" title="contaix.finding.DFLT_BINARY_SUFFIXES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_BINARY_SUFFIXES</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#contaix.finding.DFLT_BINARY_SUFFIXES" title="contaix.finding.DFLT_BINARY_SUFFIXES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_BINARY_SUFFIXES</span></code></a></p></td>
 <td><p>without a converter they read as &quot;&quot; (<code class="docutils literal notranslate"><span class="pre">extraction_empty</span></code>), never as their raw syntax.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#contaix.finding.DFLT_CONVERTED_SUFFIXES" title="contaix.finding.DFLT_CONVERTED_SUFFIXES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_CONVERTED_SUFFIXES</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#contaix.finding.DFLT_CONVERTED_SUFFIXES" title="contaix.finding.DFLT_CONVERTED_SUFFIXES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DFLT_CONVERTED_SUFFIXES</span></code></a></p></td>
 <td><p>those that run in this process.</p></td>
 </tr>
 </tbody>
@@ -383,6 +387,12 @@ time limit, which a ranking pass over a whole home folder must not do unasked: p
 <dt class="sig sig-object py" id="contaix.finding.DFLT_NOISE_DIRS">
 <span class="sig-prename descclassname"><span class="pre">contaix.finding.</span></span><span class="sig-name descname"><span class="pre">DFLT_NOISE_DIRS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('.git',</span> <span class="pre">'node_modules',</span> <span class="pre">'__pycache__',</span> <span class="pre">'.venv',</span> <span class="pre">'venv',</span> <span class="pre">'.cache',</span> <span class="pre">'.Trash',</span> <span class="pre">'site-packages',</span> <span class="pre">'Library/Caches',</span> <span class="pre">'.npm',</span> <span class="pre">'.cargo')</span></span><a class="headerlink" href="#contaix.finding.DFLT_NOISE_DIRS" title="Link to this definition">¶</a></dt>
 <dd><p>Folders that hold no one’s documents (build output, caches, vendored code).</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="contaix.finding.DFLT_RG_BATCH">
+<span class="sig-prename descclassname"><span class="pre">contaix.finding.</span></span><span class="sig-name descname"><span class="pre">DFLT_RG_BATCH</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">500</span></span><a class="headerlink" href="#contaix.finding.DFLT_RG_BATCH" title="Link to this definition">¶</a></dt>
+<dd><p>How many files one <code class="docutils literal notranslate"><span class="pre">rg</span></code> call is handed when the files are listed first (argv is bounded).</p>
 </dd></dl>
 
 <dl class="py data">
@@ -533,11 +543,18 @@ unreadable one.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="contaix.finding.rg_searcher">
-<span class="sig-prename descclassname"><span class="pre">contaix.finding.</span></span><span class="sig-name descname"><span class="pre">rg_searcher</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">topic</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">roots</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">noise_dirs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('.git'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'node_modules'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'__pycache__'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.venv'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'venv'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.cache'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.Trash'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'site-packages'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'Library/Caches'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.npm'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.cargo')</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">run&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rg</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'rg'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/contaix/finding.html#rg_searcher"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#contaix.finding.rg_searcher" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">contaix.finding.</span></span><span class="sig-name descname"><span class="pre">rg_searcher</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">topic</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">roots</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">noise_dirs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('.git'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'node_modules'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'__pycache__'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.venv'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'venv'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.cache'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.Trash'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'site-packages'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'Library/Caches'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.npm'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">'.cargo')</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">run&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rg</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'rg'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skip_rules</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stat</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;built-in</span> <span class="pre">function</span> <span class="pre">stat&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">batch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">500</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">system</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/contaix/finding.html#rg_searcher"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#contaix.finding.rg_searcher" title="Link to this definition">¶</a></dt>
 <dd><p>Recall with ripgrep: files whose text contains <code class="docutils literal notranslate"><span class="pre">topic</span></code> (case-insensitive,
 literal) under each root, skipping <code class="docutils literal notranslate"><span class="pre">noise_dirs</span></code> below the root and ignoring
 <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>-style files (an ignored file is still the person’s document).
 Binary files are not searched. <code class="docutils literal notranslate"><span class="pre">run</span></code> is the subprocess seam.</p>
+<p><code class="docutils literal notranslate"><span class="pre">rg</span></code> opens every file it searches, and opening a <em>dataless</em> file (an iCloud or
+Dropbox online-only file) makes macOS download it. So where <code class="docutils literal notranslate"><span class="pre">skip_rules</span></code> is not
+empty (default: <a class="reference internal" href="contaix.cloudstubs.html#contaix.cloudstubs.DFLT_DATALESS_RULES" title="contaix.cloudstubs.DFLT_DATALESS_RULES"><code class="xref py py-data docutils literal notranslate"><span class="pre">DFLT_DATALESS_RULES</span></code></a> on macOS, none
+elsewhere) the files are listed first (<code class="docutils literal notranslate"><span class="pre">rg</span> <span class="pre">--files</span></code>), those a rule matches (by
+<code class="docutils literal notranslate"><span class="pre">stat</span></code>) are dropped, and <code class="docutils literal notranslate"><span class="pre">rg</span></code> searches the rest as an explicit list, <code class="docutils literal notranslate"><span class="pre">batch_size</span></code>
+at a time. Dropped files have no text to find; <code class="docutils literal notranslate"><span class="pre">find_documents</span></code> catalogues them by
+name.</p>
 <p>A root that errors (permission denied on some file) still yields what <code class="docutils literal notranslate"><span class="pre">rg</span></code> found;
 the error is logged and only a run that found nothing and failed raises.</p>
 <dl class="field-list simple">
@@ -616,6 +633,7 @@ fine at the recall stage; the precision stage prunes).</p>
 <li><a class="reference internal" href="#contaix.finding.DFLT_BINARY_SUFFIXES"><code class="docutils literal notranslate"><span class="pre">DFLT_BINARY_SUFFIXES</span></code></a></li>
 <li><a class="reference internal" href="#contaix.finding.DFLT_CONVERTED_SUFFIXES"><code class="docutils literal notranslate"><span class="pre">DFLT_CONVERTED_SUFFIXES</span></code></a></li>
 <li><a class="reference internal" href="#contaix.finding.DFLT_NOISE_DIRS"><code class="docutils literal notranslate"><span class="pre">DFLT_NOISE_DIRS</span></code></a></li>
+<li><a class="reference internal" href="#contaix.finding.DFLT_RG_BATCH"><code class="docutils literal notranslate"><span class="pre">DFLT_RG_BATCH</span></code></a></li>
 <li><a class="reference internal" href="#contaix.finding.Searcher"><code class="docutils literal notranslate"><span class="pre">Searcher</span></code></a></li>
 <li><a class="reference internal" href="#contaix.finding.TextReader"><code class="docutils literal notranslate"><span class="pre">TextReader</span></code></a></li>
 <li><a class="reference internal" href="#contaix.finding.default_searcher"><code class="docutils literal notranslate"><span class="pre">default_searcher()</span></code></a></li>
@@ -637,7 +655,7 @@ fine at the recall stage; the precision stage prunes).</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=330037c1"></script>
+</div><script src="../_static/documentation_options.js?v=db237671"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -1,4 +1,4 @@
-> built 2026-12-06 15:11 UTC from 5aff2a4 (main) · contaix 0.0.43. Details: build_info.json
+> built 2026-12-06 17:06 UTC from 871f307 (main) · contaix 0.0.44. Details: build_info.json
 
 # index.html.md
 
@@ -270,8 +270,9 @@ True
 
 ### Module Attributes
 
-| [`SF_DATALESS`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.SF_DATALESS)   | the file's data is not on this disk (it is fetched when read).   |
-|----------------------------------------------------------------|------------------------------------------------------------------|
+| [`SF_DATALESS`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.SF_DATALESS)         | the file's data is not on this disk (it is fetched when read).                                     |
+|----------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| [`DFLT_DATALESS_RULES`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.DFLT_DATALESS_RULES) | a file they match has no bytes on this disk, and a searcher that opens it makes macOS download it. |
 
 ### Functions
 
@@ -280,6 +281,14 @@ True
 | [`rule_for`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.rule_for)(path, \*[, rules, stat])                | The first rule `path` matches, with what the name told (`real`), or None.                      |
 | [`stub_entry`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.stub_entry)(path, rule, \*[, size, read_pointer]) | The manifest entry of a stub: found by name, never read (beyond a small pointer).              |
 | [`stub_name_hits`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.stub_name_hits)(topic, roots, \*[, skip, ...])    | Stubs whose **file name** contains `topic` (case-insensitive) under `roots`.                   |
+
+### contaix.cloudstubs.DFLT_DATALESS_RULES *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[dict](https://docs.python.org/3/builtins/stdtypes.html#dict), ...]* *= ({'name': 'dataless', 'stat_flags': 1073741824},)*
+
+a file they match
+has no bytes on this disk, and a searcher that opens it makes macOS download it.
+
+* **Type:**
+  The rules of `DFLT_CLOUD_STUB_RULES` that need the file’s flags
 
 ### contaix.cloudstubs.SF_DATALESS *= 1073741824*
 
@@ -759,10 +768,11 @@ The procedure, one seam per stage:
 3. **Dedupe** by sha256, keeping every path of identical content.
 4. **Cloud stubs** ([`contaix.cloudstubs`](_autosummary/contaix.cloudstubs.html.md#module-contaix.cloudstubs)): `.gdoc` pointers and dataless
    placeholders are not read by this module (reading would download them), so they are
-   catalogued by name, with their document id, in the `doubtful` ring. A *searcher*
-   that opens files (`rg`) can still make macOS fetch a dataless file: over an iCloud or
-   Dropbox folder use `searcher=mdfind_searcher` (it queries the index) or add the
-   folder to `noise_dirs`.
+   catalogued by name, with their document id, in the `doubtful` ring. `rg_searcher`
+   lists the files first and never hands `rg` a dataless one (on macOS; its
+   `skip_rules`), so a search over an iCloud or Dropbox folder does not download what the
+   person left in the cloud. A searcher of your own that opens files should do the same, or
+   use `searcher=mdfind_searcher` (it queries the index) over such folders.
 5. **Manifest and search log**, written as JSONL when paths are given.
 
 [`judge_sample()`](_autosummary/contaix.finding.html.md#contaix.finding.judge_sample) measures precision: it draws `n` entries with a fixed seed, asks
@@ -786,12 +796,13 @@ topic’s vocabulary, found from terms co-occurring in the first ring).
 
 ### Module Attributes
 
-| [`DFLT_NOISE_DIRS`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_NOISE_DIRS)         | Folders that hold no one's documents (build output, caches, vendored code).          |
-|--------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| [`Searcher`](_autosummary/contaix.finding.html.md#contaix.finding.Searcher)                | the recall stage.                                                                    |
-| [`TextReader`](_autosummary/contaix.finding.html.md#contaix.finding.TextReader)              | `path -> text` ("" when the file cannot be read as text).                            |
-| [`DFLT_BINARY_SUFFIXES`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_BINARY_SUFFIXES)    | without a converter they read as "" (`extraction_empty`), never as their raw syntax. |
-| [`DFLT_CONVERTED_SUFFIXES`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_CONVERTED_SUFFIXES) | those that run in this process.                                                      |
+| [`DFLT_NOISE_DIRS`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_NOISE_DIRS)         | Folders that hold no one's documents (build output, caches, vendored code).               |
+|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| [`DFLT_RG_BATCH`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_RG_BATCH)           | How many files one `rg` call is handed when the files are listed first (argv is bounded). |
+| [`Searcher`](_autosummary/contaix.finding.html.md#contaix.finding.Searcher)                | the recall stage.                                                                         |
+| [`TextReader`](_autosummary/contaix.finding.html.md#contaix.finding.TextReader)              | `path -> text` ("" when the file cannot be read as text).                                 |
+| [`DFLT_BINARY_SUFFIXES`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_BINARY_SUFFIXES)    | without a converter they read as "" (`extraction_empty`), never as their raw syntax.      |
+| [`DFLT_CONVERTED_SUFFIXES`](_autosummary/contaix.finding.html.md#contaix.finding.DFLT_CONVERTED_SUFFIXES) | those that run in this process.                                                           |
 
 ### Functions
 
@@ -826,6 +837,10 @@ time limit, which a ranking pass over a whole home folder must not do unasked: p
 ### contaix.finding.DFLT_NOISE_DIRS *= ('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo')*
 
 Folders that hold no one’s documents (build output, caches, vendored code).
+
+### contaix.finding.DFLT_RG_BATCH *= 500*
+
+How many files one `rg` call is handed when the files are listed first (argv is bounded).
 
 ### contaix.finding.Searcher
 
@@ -953,12 +968,20 @@ unreadable one.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.finding.rg_searcher(topic, roots, \*, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), run=<function run>, rg='rg')
+### contaix.finding.rg_searcher(topic, roots, \*, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), run=<function run>, rg='rg', skip_rules=None, stat=<built-in function stat>, batch_size=500, system=None)
 
 Recall with ripgrep: files whose text contains `topic` (case-insensitive,
 literal) under each root, skipping `noise_dirs` below the root and ignoring
 `.gitignore`-style files (an ignored file is still the person’s document).
 Binary files are not searched. `run` is the subprocess seam.
+
+`rg` opens every file it searches, and opening a *dataless* file (an iCloud or
+Dropbox online-only file) makes macOS download it. So where `skip_rules` is not
+empty (default: [`DFLT_DATALESS_RULES`](_autosummary/contaix.cloudstubs.html.md#contaix.cloudstubs.DFLT_DATALESS_RULES) on macOS, none
+elsewhere) the files are listed first (`rg --files`), those a rule matches (by
+`stat`) are dropped, and `rg` searches the rest as an explicit list, `batch_size`
+at a time. Dropped files have no text to find; `find_documents` catalogues them by
+name.
 
 A root that errors (permission denied on some file) still yields what `rg` found;
 the error is logged and only a run that found nothing and failed raises.
@@ -1778,18 +1801,18 @@ Convert a URL to a filesystem-safe cache key.
 
 # About this build
 
-This documentation was built on **2026-12-06 15:11 UTC** from commit <a href="https://github.com/addaix/contaix/commit/5aff2a41905614ca1b9851859e012bde1c8202ba"><code>5aff2a4</code></a> on branch <code>main</code>, for **contaix 0.0.43** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 17:06 UTC** from commit <a href="https://github.com/addaix/contaix/commit/871f3074551b5deeb9f5000730f6b86c7e7a2a8f"><code>871f307</code></a> on branch <code>main</code>, for **contaix 0.0.44** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.43) is behind the latest release on PyPI (0.0.44): `pip install contaix` gives newer code than these docs describe.
+- The documented version (0.0.44) is behind the latest release on PyPI (0.0.45): `pip install contaix` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/contaix/commit/5aff2a41905614ca1b9851859e012bde1c8202ba"><code>5aff2a41905614ca1b9851859e012bde1c8202ba</code></a> |
+| Commit              | <a href="https://github.com/addaix/contaix/commit/871f3074551b5deeb9f5000730f6b86c7e7a2a8f"><code>871f3074551b5deeb9f5000730f6b86c7e7a2a8f</code></a> |
 | Branch              | <code>main</code>                                                                                                                                     |
 | Tags at this commit | none                                                                                                                                                  |
 | Working tree        | clean                                                                                                                                                 |
@@ -1800,9 +1823,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/contaix</code>                                                                |
-| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47665024085">47665024085</a>       |
+| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47676686840">47676686840</a>       |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>5aff2a41905614ca1b9851859e012bde1c8202ba</code> (in the history of the built commit) |
+| Event commit | <code>871f3074551b5deeb9f5000730f6b86c7e7a2a8f</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1827,13 +1850,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.44/">0.0.44</a>, newer than the documented version (0.0.43).
+Latest release: <a href="https://pypi.org/project/contaix/0.0.45/">0.0.45</a>, newer than the documented version (0.0.44).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout 5aff2a41905614ca1b9851859e012bde1c8202ba
+git checkout 871f3074551b5deeb9f5000730f6b86c7e7a2a8f
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -313,6 +313,12 @@
     <span class="nb">dict</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"dataless"</span><span class="p">,</span> <span class="n">stat_flags</span><span class="o">=</span><span class="n">SF_DATALESS</span><span class="p">),</span>
 <span class="p">)</span>
 
+<span class="c1">#: The rules of :data:`DFLT_CLOUD_STUB_RULES` that need the file's flags: a file they match</span>
+<span class="c1">#: has no bytes on this disk, and a searcher that opens it makes macOS download it.</span>
+<span class="n">DFLT_DATALESS_RULES</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span>
+    <span class="n">rule</span> <span class="k">for</span> <span class="n">rule</span> <span class="ow">in</span> <span class="n">DFLT_CLOUD_STUB_RULES</span> <span class="k">if</span> <span class="n">rule</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stat_flags"</span><span class="p">)</span>
+<span class="p">)</span>
+
 <span class="n">StatFn</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">object</span><span class="p">]</span>
 
 
@@ -469,7 +475,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=330037c1"></script>
+</div><script src="../../_static/documentation_options.js?v=db237671"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -20,10 +20,11 @@ The procedure, one seam per stage:
 3. **Dedupe** by sha256, keeping every path of identical content.
 4. **Cloud stubs** ([`contaix.cloudstubs`](contaix.cloudstubs.html.md#module-contaix.cloudstubs)): `.gdoc` pointers and dataless
    placeholders are not read by this module (reading would download them), so they are
-   catalogued by name, with their document id, in the `doubtful` ring. A *searcher*
-   that opens files (`rg`) can still make macOS fetch a dataless file: over an iCloud or
-   Dropbox folder use `searcher=mdfind_searcher` (it queries the index) or add the
-   folder to `noise_dirs`.
+   catalogued by name, with their document id, in the `doubtful` ring. `rg_searcher`
+   lists the files first and never hands `rg` a dataless one (on macOS; its
+   `skip_rules`), so a search over an iCloud or Dropbox folder does not download what the
+   person left in the cloud. A searcher of your own that opens files should do the same, or
+   use `searcher=mdfind_searcher` (it queries the index) over such folders.
 5. **Manifest and search log**, written as JSONL when paths are given.
 
 [`judge_sample()`](#contaix.finding.judge_sample) measures precision: it draws `n` entries with a fixed seed, asks
@@ -47,12 +48,13 @@ topic’s vocabulary, found from terms co-occurring in the first ring).
 
 ### Module Attributes
 
-| [`DFLT_NOISE_DIRS`](#contaix.finding.DFLT_NOISE_DIRS)         | Folders that hold no one's documents (build output, caches, vendored code).          |
-|--------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| [`Searcher`](#contaix.finding.Searcher)                | the recall stage.                                                                    |
-| [`TextReader`](#contaix.finding.TextReader)              | `path -> text` ("" when the file cannot be read as text).                            |
-| [`DFLT_BINARY_SUFFIXES`](#contaix.finding.DFLT_BINARY_SUFFIXES)    | without a converter they read as "" (`extraction_empty`), never as their raw syntax. |
-| [`DFLT_CONVERTED_SUFFIXES`](#contaix.finding.DFLT_CONVERTED_SUFFIXES) | those that run in this process.                                                      |
+| [`DFLT_NOISE_DIRS`](#contaix.finding.DFLT_NOISE_DIRS)         | Folders that hold no one's documents (build output, caches, vendored code).               |
+|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| [`DFLT_RG_BATCH`](#contaix.finding.DFLT_RG_BATCH)           | How many files one `rg` call is handed when the files are listed first (argv is bounded). |
+| [`Searcher`](#contaix.finding.Searcher)                | the recall stage.                                                                         |
+| [`TextReader`](#contaix.finding.TextReader)              | `path -> text` ("" when the file cannot be read as text).                                 |
+| [`DFLT_BINARY_SUFFIXES`](#contaix.finding.DFLT_BINARY_SUFFIXES)    | without a converter they read as "" (`extraction_empty`), never as their raw syntax.      |
+| [`DFLT_CONVERTED_SUFFIXES`](#contaix.finding.DFLT_CONVERTED_SUFFIXES) | those that run in this process.                                                           |
 
 ### Functions
 
@@ -87,6 +89,10 @@ time limit, which a ranking pass over a whole home folder must not do unasked: p
 ### contaix.finding.DFLT_NOISE_DIRS *= ('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo')*
 
 Folders that hold no one’s documents (build output, caches, vendored code).
+
+### contaix.finding.DFLT_RG_BATCH *= 500*
+
+How many files one `rg` call is handed when the files are listed first (argv is bounded).
 
 ### contaix.finding.Searcher
 
@@ -214,12 +220,20 @@ unreadable one.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.finding.rg_searcher(topic, roots, \*, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), run=<function run>, rg='rg')
+### contaix.finding.rg_searcher(topic, roots, \*, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), run=<function run>, rg='rg', skip_rules=None, stat=<built-in function stat>, batch_size=500, system=None)
 
 Recall with ripgrep: files whose text contains `topic` (case-insensitive,
 literal) under each root, skipping `noise_dirs` below the root and ignoring
 `.gitignore`-style files (an ignored file is still the person’s document).
 Binary files are not searched. `run` is the subprocess seam.
+
+`rg` opens every file it searches, and opening a *dataless* file (an iCloud or
+Dropbox online-only file) makes macOS download it. So where `skip_rules` is not
+empty (default: [`DFLT_DATALESS_RULES`](contaix.cloudstubs.html.md#contaix.cloudstubs.DFLT_DATALESS_RULES) on macOS, none
+elsewhere) the files are listed first (`rg --files`), those a rule matches (by
+`stat`) are dropped, and `rg` searches the rest as an explicit list, `batch_size`
+at a time. Dropped files have no text to find; `find_documents` catalogues them by
+name.
 
 A root that errors (permission denied on some file) still yields what `rg` found;
 the error is logged and only a run that found nothing and failed raises.
