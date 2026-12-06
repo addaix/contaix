@@ -142,8 +142,13 @@ download_articles(some_md_string, save_dir="~/Downloads/articles")
 from contaix import find_documents
 from contaix.finding import judge_sample
 
-manifest = find_documents("topic", roots=["~/Documents"], hints=["term"],
-                          manifest_path="manifest.jsonl", log_path="search_log.jsonl")
+manifest = find_documents(
+    "topic",
+    roots=["~/Documents"],
+    hints=["term"],
+    manifest_path="manifest.jsonl",
+    log_path="search_log.jsonl",
+)
 judge_sample(manifest, judge=lambda entry: True, n=20)  # precision of the core ring
 ```
 

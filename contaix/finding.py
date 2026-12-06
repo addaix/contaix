@@ -103,7 +103,9 @@ def rg_searcher(
         if done.returncode not in (0, 1) and not lines:  # 1 means "no match"
             raise RuntimeError(f"rg failed ({done.returncode}): {done.stderr.strip()}")
         if done.returncode == 2:
-            _log.warning("rg reported errors under %s: %s", root, done.stderr.strip()[:200])
+            _log.warning(
+                "rg reported errors under %s: %s", root, done.stderr.strip()[:200]
+            )
         found += [os.path.join(root, line.removeprefix("./")) for line in lines]
     return found
 
@@ -121,7 +123,9 @@ def mdfind_searcher(
         query = f'kMDItemTextContent == "*{safe}*"cd'
         done = run([mdfind, "-onlyin", root, query], capture_output=True, text=True)
         if done.returncode != 0:
-            raise RuntimeError(f"mdfind failed ({done.returncode}): {done.stderr.strip()}")
+            raise RuntimeError(
+                f"mdfind failed ({done.returncode}): {done.stderr.strip()}"
+            )
         found += [
             line
             for line in done.stdout.splitlines()
