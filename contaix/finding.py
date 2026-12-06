@@ -26,8 +26,9 @@ The procedure, one seam per stage:
 :func:`judge_sample` measures precision: it draws ``n`` entries with a fixed seed, asks
 a ``judge`` (a person or a model) whether each is relevant, and records the answer.
 
-Not here yet: the "second ring" (files that never contain the keyword but share the
-topic's vocabulary, found from terms co-occurring in the first ring).
+6. **Second ring** (``second_ring=True``, :mod:`contaix.secondring`): files that never
+   contain the keyword but share the topic's vocabulary, found from terms that co-occur in
+   the core ring and are rare elsewhere; ring ``second``.
 
 >>> _whole_word_count("The Topic is here; topical is not", "topic")
 1
@@ -84,7 +85,7 @@ DFLT_MAX_READ_BYTES = 2_000_000  # of each file, for the precision stage
 DFLT_RG_BATCH = 500
 DFLT_SAMPLE_SIZE = 20
 DFLT_SEED = 0
-RINGS = ("core", "related", "doubtful")
+RINGS = ("core", "related", "second", "doubtful")
 
 #: ``(topic, roots, *, noise_dirs) -> paths``: the recall stage. Over-reporting is fine
 #: (the precision stage prunes); missing files is not.
@@ -394,6 +395,7 @@ def find_documents(
     max_read_bytes: int = DFLT_MAX_READ_BYTES,
     cloud_stub_rules: Sequence[dict] = DFLT_CLOUD_STUB_RULES,
     stat: Callable[[str], object] = os.stat,
+    second_ring: bool | dict = False,
     manifest_path: str | Path | None = None,
     log_path: str | Path | None = None,
 ) -> list[dict]:
@@ -416,6 +418,11 @@ def find_documents(
     ``real_name`` when known). ``stat`` is the seam for their flags. A file
     that cannot be hashed (unreadable, or gone since the search) is skipped and listed
     under ``skipped`` in the search log.
+
+    ``second_ring`` (``True``, or a dict of :func:`contaix.secondring.second_ring`'s keyword
+    arguments) adds the files that share the core ring's vocabulary without mentioning the
+    topic, with ring ``second``, ``vocabulary_hits`` and ``terms``; the vocabulary is in the
+    search log.
 
     ``manifest_path`` (overwritten) and ``log_path`` (appended, so a search log keeps
     its history) are JSONL; the log holds the query, scope, hit counts per stage and
@@ -476,6 +483,18 @@ def find_documents(
     manifest = sorted(
         by_hash.values(), key=lambda e: (RINGS.index(e["ring"]), e["paths"][0])
     )
+    ring_log = []
+    if second_ring:
+        from contaix.secondring import second_ring as _second_ring
+
+        options = dict(read_text=read_text, noise_dirs=noise_dirs)
+        if isinstance(second_ring, dict):
+            options.update(second_ring)
+        extra, report = _second_ring(manifest, topic, roots, **options)
+        manifest = sorted(
+            manifest + extra, key=lambda e: (RINGS.index(e["ring"]), e["paths"][0])
+        )
+        ring_log = [report]
     log = [
         dict(
             stage="search",
@@ -486,9 +505,14 @@ def find_documents(
             recall_hits=len(hits),
             distinct_contents=len(manifest),
             cloud_stubs=sum("cloud_stub" in e for e in manifest),
-            rings={r: sum(e["ring"] == r for e in manifest) for r in RINGS},
+            rings={
+                r: sum(e["ring"] == r for e in manifest)
+                for r in RINGS
+                if second_ring or r != "second"
+            },
             skipped=skipped,
-        )
+        ),
+        *ring_log,
     ]
     if manifest_path is not None:
         _write_jsonl(manifest_path, manifest)
