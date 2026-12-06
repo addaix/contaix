@@ -1,0 +1,19 @@
+contaix.secondring
+==================
+
+.. automodule:: contaix.secondring
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      DFLT_STOPWORDS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      second_ring
+      walk_files
+   

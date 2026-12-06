@@ -154,7 +154,7 @@ manifest = find_documents(
 judge_sample(manifest, judge=lambda entry: True, n=20)  # precision of the core ring
 ```
 
-Recall by `mdfind` plus `rg` on macOS, else `rg` (pass `searcher=` for another); the default reader (`document_reader`) handles plain text and extracts PDF, Word, Excel, PowerPoint and notebook text with `bytes_to_markdown`’s in-process converters that are installed (a kind without one stays `extraction_empty`; e-books, ODT, RTF and HTML run `pandoc`/`calibre` without a time limit, so they are opt-in through `document_reader(converters=...)`); whole-word and hint matching give each file a ring (`core`, `related`, `doubtful`); identical content is kept once with all its paths. Cloud stubs (a `.gdoc` pointer, an iCloud `.name.icloud` placeholder, a macOS dataless file) are not read by `find_documents`, since reading would download them: they are found by file name, kept in the `doubtful` ring with a `cloud_stub` entry (`rule`, and the document id when the pointer has one), and the rules are data (`cloud_stub_rules=`, see `contaix.cloudstubs`). Limit: `rg` opens every file it searches, so over an iCloud or Dropbox folder on macOS use `searcher=mdfind_searcher` or put the folder in `noise_dirs`.
+Recall by `mdfind` plus `rg` on macOS, else `rg` (pass `searcher=` for another); the default reader (`document_reader`) handles plain text and extracts PDF, Word, Excel, PowerPoint and notebook text with `bytes_to_markdown`’s in-process converters that are installed (a kind without one stays `extraction_empty`; e-books, ODT, RTF and HTML run `pandoc`/`calibre` without a time limit, so they are opt-in through `document_reader(converters=...)`); whole-word and hint matching give each file a ring (`core`, `related`, `doubtful`; with `second_ring=True` a fourth, `second`: files that never mention the topic but hold several terms that are common in the core files and rare elsewhere, see `contaix.secondring`); identical content is kept once with all its paths. Cloud stubs (a `.gdoc` pointer, an iCloud `.name.icloud` placeholder, a macOS dataless file) are not read by `find_documents`, since reading would download them: they are found by file name, kept in the `doubtful` ring with a `cloud_stub` entry (`rule`, and the document id when the pointer has one), and the rules are data (`cloud_stub_rules=`, see `contaix.cloudstubs`). Limit: `rg` opens every file it searches, so over an iCloud or Dropbox folder on macOS use `searcher=mdfind_searcher` or put the folder in `noise_dirs`.
 
 ## Package Map
 
@@ -165,6 +165,7 @@ contaix/
   markdown.py      # bytes_to_markdown (delegates to dn.src)
   urls.py          # extract_urls, verify_urls, download_articles
   finding.py       # find_documents, judge_sample (local files about a topic)
+  secondring.py    # second_ring: files sharing the core ring's vocabulary
   cloudstubs.py    # rules for pointer/placeholder files found by name, never read
   aggregation.py   # aggregate_store with deduplication and chunking
   util.py          # markdown_of_site, scrape utilities, clipboard helpers

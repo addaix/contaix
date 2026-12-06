@@ -16,6 +16,7 @@
    finding
    htmlmd
    markdown
+   secondring
    skills
    urls
    util

@@ -208,6 +208,7 @@
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/contaix.finding.html">contaix.finding</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/contaix.htmlmd.html">contaix.htmlmd</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/contaix.markdown.html">contaix.markdown</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/contaix.secondring.html">contaix.secondring</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/contaix.skills.html">contaix.skills</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/contaix.urls.html">contaix.urls</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/contaix.util.html">contaix.util</a></li>
@@ -278,8 +279,9 @@
 <span class="sd">:func:`judge_sample` measures precision: it draws ``n`` entries with a fixed seed, asks</span>
 <span class="sd">a ``judge`` (a person or a model) whether each is relevant, and records the answer.</span>
 
-<span class="sd">Not here yet: the "second ring" (files that never contain the keyword but share the</span>
-<span class="sd">topic's vocabulary, found from terms co-occurring in the first ring).</span>
+<span class="sd">6. **Second ring** (``second_ring=True``, :mod:`contaix.secondring`): files that never</span>
+<span class="sd">   contain the keyword but share the topic's vocabulary, found from terms that co-occur in</span>
+<span class="sd">   the core ring and are rare elsewhere; ring ``second``.</span>
 
 <span class="sd">&gt;&gt;&gt; _whole_word_count("The Topic is here; topical is not", "topic")</span>
 <span class="sd">1</span>
@@ -336,7 +338,7 @@
 <span class="n">DFLT_RG_BATCH</span> <span class="o">=</span> <span class="mi">500</span>
 <span class="n">DFLT_SAMPLE_SIZE</span> <span class="o">=</span> <span class="mi">20</span>
 <span class="n">DFLT_SEED</span> <span class="o">=</span> <span class="mi">0</span>
-<span class="n">RINGS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"core"</span><span class="p">,</span> <span class="s2">"related"</span><span class="p">,</span> <span class="s2">"doubtful"</span><span class="p">)</span>
+<span class="n">RINGS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"core"</span><span class="p">,</span> <span class="s2">"related"</span><span class="p">,</span> <span class="s2">"second"</span><span class="p">,</span> <span class="s2">"doubtful"</span><span class="p">)</span>
 
 <span class="c1">#: ``(topic, roots, *, noise_dirs) -&gt; paths``: the recall stage. Over-reporting is fine</span>
 <span class="c1">#: (the precision stage prunes); missing files is not.</span>
@@ -666,6 +668,7 @@
     <span class="n">max_read_bytes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_MAX_READ_BYTES</span><span class="p">,</span>
     <span class="n">cloud_stub_rules</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="n">DFLT_CLOUD_STUB_RULES</span><span class="p">,</span>
     <span class="n">stat</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">object</span><span class="p">]</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">,</span>
+    <span class="n">second_ring</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="nb">dict</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">manifest_path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">log_path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
@@ -688,6 +691,11 @@
 <span class="sd">    ``real_name`` when known). ``stat`` is the seam for their flags. A file</span>
 <span class="sd">    that cannot be hashed (unreadable, or gone since the search) is skipped and listed</span>
 <span class="sd">    under ``skipped`` in the search log.</span>
+
+<span class="sd">    ``second_ring`` (``True``, or a dict of :func:`contaix.secondring.second_ring`'s keyword</span>
+<span class="sd">    arguments) adds the files that share the core ring's vocabulary without mentioning the</span>
+<span class="sd">    topic, with ring ``second``, ``vocabulary_hits`` and ``terms``; the vocabulary is in the</span>
+<span class="sd">    search log.</span>
 
 <span class="sd">    ``manifest_path`` (overwritten) and ``log_path`` (appended, so a search log keeps</span>
 <span class="sd">    its history) are JSONL; the log holds the query, scope, hit counts per stage and</span>
@@ -748,6 +756,18 @@
     <span class="n">manifest</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span>
         <span class="n">by_hash</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="p">(</span><span class="n">RINGS</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">e</span><span class="p">[</span><span class="s2">"ring"</span><span class="p">]),</span> <span class="n">e</span><span class="p">[</span><span class="s2">"paths"</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>
     <span class="p">)</span>
+    <span class="n">ring_log</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">second_ring</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">contaix.secondring</span><span class="w"> </span><span class="kn">import</span> <span class="n">second_ring</span> <span class="k">as</span> <span class="n">_second_ring</span>
+
+        <span class="n">options</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">read_text</span><span class="o">=</span><span class="n">read_text</span><span class="p">,</span> <span class="n">noise_dirs</span><span class="o">=</span><span class="n">noise_dirs</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">second_ring</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="n">options</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">second_ring</span><span class="p">)</span>
+        <span class="n">extra</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">_second_ring</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">topic</span><span class="p">,</span> <span class="n">roots</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">)</span>
+        <span class="n">manifest</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span>
+            <span class="n">manifest</span> <span class="o">+</span> <span class="n">extra</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="p">(</span><span class="n">RINGS</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">e</span><span class="p">[</span><span class="s2">"ring"</span><span class="p">]),</span> <span class="n">e</span><span class="p">[</span><span class="s2">"paths"</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>
+        <span class="p">)</span>
+        <span class="n">ring_log</span> <span class="o">=</span> <span class="p">[</span><span class="n">report</span><span class="p">]</span>
     <span class="n">log</span> <span class="o">=</span> <span class="p">[</span>
         <span class="nb">dict</span><span class="p">(</span>
             <span class="n">stage</span><span class="o">=</span><span class="s2">"search"</span><span class="p">,</span>
@@ -758,9 +778,14 @@
             <span class="n">recall_hits</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">hits</span><span class="p">),</span>
             <span class="n">distinct_contents</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">manifest</span><span class="p">),</span>
             <span class="n">cloud_stubs</span><span class="o">=</span><span class="nb">sum</span><span class="p">(</span><span class="s2">"cloud_stub"</span> <span class="ow">in</span> <span class="n">e</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">manifest</span><span class="p">),</span>
-            <span class="n">rings</span><span class="o">=</span><span class="p">{</span><span class="n">r</span><span class="p">:</span> <span class="nb">sum</span><span class="p">(</span><span class="n">e</span><span class="p">[</span><span class="s2">"ring"</span><span class="p">]</span> <span class="o">==</span> <span class="n">r</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">manifest</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">RINGS</span><span class="p">},</span>
+            <span class="n">rings</span><span class="o">=</span><span class="p">{</span>
+                <span class="n">r</span><span class="p">:</span> <span class="nb">sum</span><span class="p">(</span><span class="n">e</span><span class="p">[</span><span class="s2">"ring"</span><span class="p">]</span> <span class="o">==</span> <span class="n">r</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">manifest</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">RINGS</span>
+                <span class="k">if</span> <span class="n">second_ring</span> <span class="ow">or</span> <span class="n">r</span> <span class="o">!=</span> <span class="s2">"second"</span>
+            <span class="p">},</span>
             <span class="n">skipped</span><span class="o">=</span><span class="n">skipped</span><span class="p">,</span>
-        <span class="p">)</span>
+        <span class="p">),</span>
+        <span class="o">*</span><span class="n">ring_log</span><span class="p">,</span>
     <span class="p">]</span>
     <span class="k">if</span> <span class="n">manifest_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">_write_jsonl</span><span class="p">(</span><span class="n">manifest_path</span><span class="p">,</span> <span class="n">manifest</span><span class="p">)</span>
@@ -843,7 +868,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=db237671"></script>
+</div><script src="../../_static/documentation_options.js?v=72630217"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

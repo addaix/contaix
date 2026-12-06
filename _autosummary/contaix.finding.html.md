@@ -30,8 +30,9 @@ The procedure, one seam per stage:
 [`judge_sample()`](#contaix.finding.judge_sample) measures precision: it draws `n` entries with a fixed seed, asks
 a `judge` (a person or a model) whether each is relevant, and records the answer.
 
-Not here yet: the “second ring” (files that never contain the keyword but share the
-topic’s vocabulary, found from terms co-occurring in the first ring).
+1. **Second ring** (`second_ring=True`, [`contaix.secondring`](contaix.secondring.html.md#module-contaix.secondring)): files that never
+   contain the keyword but share the topic’s vocabulary, found from terms that co-occur in
+   the core ring and are rare elsewhere; ring `second`.
 
 ```pycon
 >>> _whole_word_count("The Topic is here; topical is not", "topic")
@@ -154,7 +155,7 @@ not stop a search.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### contaix.finding.find_documents(topic, roots, \*, hints=(), searcher=None, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), read_text=None, max_read_bytes=2000000, cloud_stub_rules=({'name': 'google-docs-pointer', 'pointer': True, 'suffixes': ('.gdoc', '.gsheet', '.gslides', '.gdraw', '.gform', '.gmap', '.gsite')}, {'name': 'icloud-placeholder', 'name_pattern': '^\\\\.(?P<real>.+)\\\\.icloud$'}, {'name': 'dataless', 'stat_flags': 1073741824}), stat=<built-in function stat>, manifest_path=None, log_path=None)
+### contaix.finding.find_documents(topic, roots, \*, hints=(), searcher=None, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), read_text=None, max_read_bytes=2000000, cloud_stub_rules=({'name': 'google-docs-pointer', 'pointer': True, 'suffixes': ('.gdoc', '.gsheet', '.gslides', '.gdraw', '.gform', '.gmap', '.gsite')}, {'name': 'icloud-placeholder', 'name_pattern': '^\\\\.(?P<real>.+)\\\\.icloud$'}, {'name': 'dataless', 'stat_flags': 1073741824}), stat=<built-in function stat>, second_ring=False, manifest_path=None, log_path=None)
 
 Catalogue the files under `roots` that are about `topic`.
 
@@ -175,6 +176,11 @@ read or hashed, are found by file name as well as by the searcher, and enter the
 `real_name` when known). `stat` is the seam for their flags. A file
 that cannot be hashed (unreadable, or gone since the search) is skipped and listed
 under `skipped` in the search log.
+
+`second_ring` (`True`, or a dict of [`contaix.secondring.second_ring()`](contaix.secondring.html.md#contaix.secondring.second_ring)’s keyword
+arguments) adds the files that share the core ring’s vocabulary without mentioning the
+topic, with ring `second`, `vocabulary_hits` and `terms`; the vocabulary is in the
+search log.
 
 `manifest_path` (overwritten) and `log_path` (appended, so a search log keeps
 its history) are JSONL; the log holds the query, scope, hit counts per stage and

@@ -1,4 +1,4 @@
-> built 2026-12-06 17:06 UTC from 871f307 (main) · contaix 0.0.44. Details: build_info.json
+> built 2026-12-06 21:08 UTC from f9b14ac (main) · contaix 0.0.45. Details: build_info.json
 
 # index.html.md
 
@@ -158,7 +158,7 @@ manifest = find_documents(
 judge_sample(manifest, judge=lambda entry: True, n=20)  # precision of the core ring
 ```
 
-Recall by `mdfind` plus `rg` on macOS, else `rg` (pass `searcher=` for another); the default reader (`document_reader`) handles plain text and extracts PDF, Word, Excel, PowerPoint and notebook text with `bytes_to_markdown`’s in-process converters that are installed (a kind without one stays `extraction_empty`; e-books, ODT, RTF and HTML run `pandoc`/`calibre` without a time limit, so they are opt-in through `document_reader(converters=...)`); whole-word and hint matching give each file a ring (`core`, `related`, `doubtful`); identical content is kept once with all its paths. Cloud stubs (a `.gdoc` pointer, an iCloud `.name.icloud` placeholder, a macOS dataless file) are not read by `find_documents`, since reading would download them: they are found by file name, kept in the `doubtful` ring with a `cloud_stub` entry (`rule`, and the document id when the pointer has one), and the rules are data (`cloud_stub_rules=`, see `contaix.cloudstubs`). Limit: `rg` opens every file it searches, so over an iCloud or Dropbox folder on macOS use `searcher=mdfind_searcher` or put the folder in `noise_dirs`.
+Recall by `mdfind` plus `rg` on macOS, else `rg` (pass `searcher=` for another); the default reader (`document_reader`) handles plain text and extracts PDF, Word, Excel, PowerPoint and notebook text with `bytes_to_markdown`’s in-process converters that are installed (a kind without one stays `extraction_empty`; e-books, ODT, RTF and HTML run `pandoc`/`calibre` without a time limit, so they are opt-in through `document_reader(converters=...)`); whole-word and hint matching give each file a ring (`core`, `related`, `doubtful`; with `second_ring=True` a fourth, `second`: files that never mention the topic but hold several terms that are common in the core files and rare elsewhere, see `contaix.secondring`); identical content is kept once with all its paths. Cloud stubs (a `.gdoc` pointer, an iCloud `.name.icloud` placeholder, a macOS dataless file) are not read by `find_documents`, since reading would download them: they are found by file name, kept in the `doubtful` ring with a `cloud_stub` entry (`rule`, and the document id when the pointer has one), and the rules are data (`cloud_stub_rules=`, see `contaix.cloudstubs`). Limit: `rg` opens every file it searches, so over an iCloud or Dropbox folder on macOS use `searcher=mdfind_searcher` or put the folder in `noise_dirs`.
 
 ## Package Map
 
@@ -169,6 +169,7 @@ contaix/
   markdown.py      # bytes_to_markdown (delegates to dn.src)
   urls.py          # extract_urls, verify_urls, download_articles
   finding.py       # find_documents, judge_sample (local files about a topic)
+  secondring.py    # second_ring: files sharing the core ring's vocabulary
   cloudstubs.py    # rules for pointer/placeholder files found by name, never read
   aggregation.py   # aggregate_store with deduplication and chunking
   util.py          # markdown_of_site, scrape utilities, clipboard helpers
@@ -778,8 +779,9 @@ The procedure, one seam per stage:
 [`judge_sample()`](_autosummary/contaix.finding.html.md#contaix.finding.judge_sample) measures precision: it draws `n` entries with a fixed seed, asks
 a `judge` (a person or a model) whether each is relevant, and records the answer.
 
-Not here yet: the “second ring” (files that never contain the keyword but share the
-topic’s vocabulary, found from terms co-occurring in the first ring).
+1. **Second ring** (`second_ring=True`, [`contaix.secondring`](_autosummary/contaix.secondring.html.md#module-contaix.secondring)): files that never
+   contain the keyword but share the topic’s vocabulary, found from terms that co-occur in
+   the core ring and are rare elsewhere; ring `second`.
 
 ```pycon
 >>> _whole_word_count("The Topic is here; topical is not", "topic")
@@ -902,7 +904,7 @@ not stop a search.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### contaix.finding.find_documents(topic, roots, \*, hints=(), searcher=None, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), read_text=None, max_read_bytes=2000000, cloud_stub_rules=({'name': 'google-docs-pointer', 'pointer': True, 'suffixes': ('.gdoc', '.gsheet', '.gslides', '.gdraw', '.gform', '.gmap', '.gsite')}, {'name': 'icloud-placeholder', 'name_pattern': '^\\\\.(?P<real>.+)\\\\.icloud$'}, {'name': 'dataless', 'stat_flags': 1073741824}), stat=<built-in function stat>, manifest_path=None, log_path=None)
+### contaix.finding.find_documents(topic, roots, \*, hints=(), searcher=None, noise_dirs=('.git', 'node_modules', '_\_pycache_\_', '.venv', 'venv', '.cache', '.Trash', 'site-packages', 'Library/Caches', '.npm', '.cargo'), read_text=None, max_read_bytes=2000000, cloud_stub_rules=({'name': 'google-docs-pointer', 'pointer': True, 'suffixes': ('.gdoc', '.gsheet', '.gslides', '.gdraw', '.gform', '.gmap', '.gsite')}, {'name': 'icloud-placeholder', 'name_pattern': '^\\\\.(?P<real>.+)\\\\.icloud$'}, {'name': 'dataless', 'stat_flags': 1073741824}), stat=<built-in function stat>, second_ring=False, manifest_path=None, log_path=None)
 
 Catalogue the files under `roots` that are about `topic`.
 
@@ -923,6 +925,11 @@ read or hashed, are found by file name as well as by the searcher, and enter the
 `real_name` when known). `stat` is the seam for their flags. A file
 that cannot be hashed (unreadable, or gone since the search) is skipped and listed
 under `skipped` in the search log.
+
+`second_ring` (`True`, or a dict of [`contaix.secondring.second_ring()`](_autosummary/contaix.secondring.html.md#contaix.secondring.second_ring)’s keyword
+arguments) adds the files that share the core ring’s vocabulary without mentioning the
+topic, with ring `second`, `vocabulary_hits` and `terms`; the vocabulary is in the
+search log.
 
 `manifest_path` (overwritten) and `log_path` (appended, so a search log keeps
 its history) are JSONL; the log holds the query, scope, hit counts per stage and
@@ -1034,6 +1041,7 @@ Make an md file with all the code in a directory:
 | [`finding`](_autosummary/contaix.finding.html.md#module-contaix.finding)           | Find the local documents about a topic, and leave a catalogue a later step can read.   |
 | [`htmlmd`](_autosummary/contaix.htmlmd.html.md#module-contaix.htmlmd)             | Light html -> markdown: no web-scraping stack, optional sanitising for untrusted html. |
 | [`markdown`](_autosummary/contaix.markdown.html.md#module-contaix.markdown)         | Converting things to markdown                                                          |
+| [`secondring`](_autosummary/contaix.secondring.html.md#module-contaix.secondring)     | The second ring: files that never contain the topic but share its vocabulary.          |
 | [`skills`](_autosummary/contaix.skills.html.md#module-contaix.skills)             | Skill discovery and installation for the contaix ecosystem.                            |
 | [`urls`](_autosummary/contaix.urls.html.md#module-contaix.urls)                 | Work with urls                                                                         |
 | [`util`](_autosummary/contaix.util.html.md#module-contaix.util)                 | General utilities for contaix                                                          |
@@ -1155,6 +1163,74 @@ to markdown format. It includes:
 - Default converters for common file formats
 - Functions to convert bytes to markdown
 - Store-based converters for processing multiple files
+
+
+# _autosummary/contaix.secondring.html.md
+
+# contaix.secondring
+
+The second ring: files that never contain the topic but share its vocabulary.
+
+`find_documents()` ranks the files that *mention* the topic. A person’s notes on a
+topic often do not (a slide deck on “sonar pings” for a project called “whale”). Those
+files are found from the first ring itself: terms that many core files share and that are
+rare in the rest of the folder tree are the topic’s vocabulary, and a file that holds
+several of them is *adjacent*.
+
+[`second_ring()`](_autosummary/contaix.secondring.html.md#contaix.secondring.second_ring) takes the manifest of [`find_documents()`](_autosummary/contaix.finding.html.md#contaix.finding.find_documents) and
+returns new entries with `ring="second"`; `find_documents(..., second_ring=True)`
+appends them. Every stage is a keyword seam (`list_files`, `read_text`, `tokenize`,
+the thresholds), the vocabulary is returned with the entries’ log row so a person can read
+why a file was chosen.
+
+```pycon
+>>> sorted(_terms("The sonar PING, the sonar echo!", min_len=4))
+['echo', 'ping', 'sonar']
+>>> _lift(core_df=4, n_core=4, pool_df=0, n_pool=9)
+10.0
+```
+
+### Module Attributes
+
+| [`DFLT_STOPWORDS`](_autosummary/contaix.secondring.html.md#contaix.secondring.DFLT_STOPWORDS)   | Words that carry no topic; data, so a caller can extend it (other languages).   |
+|-------------------------------------------------------------------|---------------------------------------------------------------------------------|
+
+### Functions
+
+| [`second_ring`](_autosummary/contaix.secondring.html.md#contaix.secondring.second_ring)(manifest, topic, roots, \*[, ...])   | `(entries, report)`: the adjacent files and how they were chosen.                                                                                                                             |
+|---------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`walk_files`](_autosummary/contaix.secondring.html.md#contaix.secondring.walk_files)(roots, \*[, noise_dirs, ...])         | The default `list_files`: files below `roots` (not in `noise_dirs`, not matched by a `skip_rules` rule, which are files that reading would download), at most `max_files`, in a stable order. |
+
+### contaix.secondring.DFLT_STOPWORDS *= frozenset({'about', 'above', 'after', 'again', 'also', 'another', 'because', 'been', 'before', 'being', 'between', 'both', 'could', 'does', 'doing', 'done', 'down', 'during', 'each', 'from', 'have', 'having', 'here', 'into', 'just', 'like', 'made', 'make', 'many', 'more', 'most', 'much', 'must', 'only', 'other', 'over', 'same', 'should', 'since', 'some', 'such', 'than', 'that', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through', 'under', 'until', 'very', 'were', 'what', 'when', 'where', 'which', 'while', 'will', 'with', 'without', 'would', 'your'})*
+
+Words that carry no topic; data, so a caller can extend it (other languages).
+
+### contaix.secondring.second_ring(manifest, topic, roots, , read_text=None, list_files=None, noise_dirs=(), tokenize=None, stopwords=frozenset({'about', 'above', 'after', 'again', 'also', 'another', 'because', 'been', 'before', 'being', 'between', 'both', 'could', 'does', 'doing', 'done', 'down', 'during', 'each', 'from', 'have', 'having', 'here', 'into', 'just', 'like', 'made', 'make', 'many', 'more', 'most', 'much', 'must', 'only', 'other', 'over', 'same', 'should', 'since', 'some', 'such', 'than', 'that', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through', 'under', 'until', 'very', 'were', 'what', 'when', 'where', 'which', 'while', 'will', 'with', 'without', 'would', 'your'}), top_terms=25, min_core_fraction=0.5, min_core_files=2, min_lift=3.0, min_terms=3, max_files=5000, skip_rules=({'name': 'dataless', 'stat_flags': 1073741824},))
+
+`(entries, report)`: the adjacent files and how they were chosen.
+
+The vocabulary is the `top_terms` terms (by lift) that occur in at least
+`min_core_fraction` of the core files and are `min_lift` times as common there as
+in the candidate files (the other readable files below `roots`, at most
+`max_files`). A candidate that never mentions `topic` and holds at least
+`min_terms` of them is an entry: `ring="second"`, `vocabulary_hits` (how many) and
+`terms` (which). Files already in `manifest` (any ring) are not candidates, and
+content identical to a manifest entry is added to that entry’s paths, not repeated.
+With fewer than `min_core_files` core files there is nothing to learn from: no
+entries, and the report says why.
+
+`tokenize` (`text -> set of terms`) defaults to lower-cased words of 4+ letters
+without `stopwords`; for scripts written without spaces pass your own. `list_files`
+(`roots, *, noise_dirs, max_files -> paths`) defaults to [`walk_files()`](_autosummary/contaix.secondring.html.md#contaix.secondring.walk_files).
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)], [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+### contaix.secondring.walk_files(roots, \*, noise_dirs=(), skip_rules=(), stat=<built-in function stat>, max_files=5000)
+
+The default `list_files`: files below `roots` (not in `noise_dirs`, not matched
+by a `skip_rules` rule, which are files that reading would download), at most
+`max_files`, in a stable order.
 
 
 # _autosummary/contaix.skills.html.md
@@ -1801,18 +1877,16 @@ Convert a URL to a filesystem-safe cache key.
 
 # About this build
 
-This documentation was built on **2026-12-06 17:06 UTC** from commit <a href="https://github.com/addaix/contaix/commit/871f3074551b5deeb9f5000730f6b86c7e7a2a8f"><code>871f307</code></a> on branch <code>main</code>, for **contaix 0.0.44** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 21:08 UTC** from commit <a href="https://github.com/addaix/contaix/commit/f9b14acfe13b13d3cb889ad4604971ac9237d5be"><code>f9b14ac</code></a> on branch <code>main</code>, for **contaix 0.0.45** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.44) is behind the latest release on PyPI (0.0.45): `pip install contaix` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/contaix/commit/871f3074551b5deeb9f5000730f6b86c7e7a2a8f"><code>871f3074551b5deeb9f5000730f6b86c7e7a2a8f</code></a> |
+| Commit              | <a href="https://github.com/addaix/contaix/commit/f9b14acfe13b13d3cb889ad4604971ac9237d5be"><code>f9b14acfe13b13d3cb889ad4604971ac9237d5be</code></a> |
 | Branch              | <code>main</code>                                                                                                                                     |
 | Tags at this commit | none                                                                                                                                                  |
 | Working tree        | clean                                                                                                                                                 |
@@ -1823,9 +1897,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/contaix</code>                                                                |
-| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47676686840">47676686840</a>       |
+| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47701605018">47701605018</a>       |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>871f3074551b5deeb9f5000730f6b86c7e7a2a8f</code> (in the history of the built commit) |
+| Event commit | <code>f9b14acfe13b13d3cb889ad4604971ac9237d5be</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1850,13 +1924,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.45/">0.0.45</a>, newer than the documented version (0.0.44).
+Latest release: <a href="https://pypi.org/project/contaix/0.0.45/">0.0.45</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout 871f3074551b5deeb9f5000730f6b86c7e7a2a8f
+git checkout f9b14acfe13b13d3cb889ad4604971ac9237d5be
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

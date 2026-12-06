@@ -12,6 +12,7 @@
 - [contaix.finding](contaix.finding.html.md): Find the local documents about a topic, and leave a catalogue a later step can read.
 - [contaix.htmlmd](contaix.htmlmd.html.md): Light html -&gt; markdown: no web-scraping stack, optional sanitising for untrusted html.
 - [contaix.markdown](contaix.markdown.html.md): Converting things to markdown
+- [contaix.secondring](contaix.secondring.html.md): The second ring: files that never contain the topic but share its vocabulary.
 - [contaix.skills](contaix.skills.html.md): Skill discovery and installation for the contaix ecosystem.
 - [contaix.urls](contaix.urls.html.md): Work with urls
 - [contaix.util](contaix.util.html.md): General utilities for contaix
