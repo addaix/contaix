@@ -159,7 +159,8 @@ def test_blank_lines_kept_in_code_nested_in_lists():
     md = html_to_clean_markdown(
         "<ul><li>x<ul><li>i<pre>a\n\n\n\nb</pre></li></ul></li></ul>"
     )
-    assert "a\n\n\n\n    b" in md
+    # an indented code block now (python-markdown cannot nest a fence in a list)
+    assert "        a\n\n\n\n        b" in md and "```" not in md
 
 
 def test_convert_and_string_strip_options():
