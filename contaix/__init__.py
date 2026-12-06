@@ -81,6 +81,7 @@ _LAZY = {
         "repair_markdown",
     ),
     "contaix.htmlmd": ("html_to_clean_markdown", "sanitize_html"),
+    "contaix.finding": ("find_documents",),
 }
 _LAZY_OWNER = {name: mod for mod, names in _LAZY.items() for name in names}
 
