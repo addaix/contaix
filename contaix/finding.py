@@ -11,9 +11,16 @@ The procedure, one seam per stage:
 2. **Precision** (``read_text``): whole-word matching of the topic and a list of
    co-occurring ``hints``, giving each file a ring: ``core`` (whole word, hints
    present), ``related`` (whole word, hints missing) or ``doubtful`` (no whole word, or
-   the text could not be read).
+   the text could not be read). The default reader (:func:`document_reader`) extracts
+   PDF, Office and notebook text with ``contaix``'s own ``bytes_to_markdown`` converters.
 3. **Dedupe** by sha256, keeping every path of identical content.
-4. **Manifest and search log**, written as JSONL when paths are given.
+4. **Cloud stubs** (:mod:`contaix.cloudstubs`): ``.gdoc`` pointers and dataless
+   placeholders are not read by this module (reading would download them), so they are
+   catalogued by name, with their document id, in the ``doubtful`` ring. A *searcher*
+   that opens files (``rg``) can still make macOS fetch a dataless file: over an iCloud or
+   Dropbox folder use ``searcher=mdfind_searcher`` (it queries the index) or add the
+   folder to ``noise_dirs``.
+5. **Manifest and search log**, written as JSONL when paths are given.
 
 :func:`judge_sample` measures precision: it draws ``n`` entries with a fixed seed, asks
 a ``judge`` (a person or a model) whether each is relevant, and records the answer.
@@ -46,6 +53,13 @@ import shutil
 import subprocess
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
+
+from contaix.cloudstubs import (
+    DFLT_CLOUD_STUB_RULES,
+    rule_for,
+    stub_entry,
+    stub_name_hits,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -193,6 +207,92 @@ def read_text_file(path: Path, *, max_bytes: int = DFLT_MAX_READ_BYTES) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+DFLT_MAX_CONVERT_BYTES = (
+    50_000_000  # a file larger than this is not converted for ranking
+)
+#: Formats whose bytes are not text even when they happen to hold no NUL: without a
+#: converter they read as "" (``extraction_empty``), never as their raw syntax.
+DFLT_BINARY_SUFFIXES = frozenset(
+    "pdf doc docx xls xlsx ppt pptx odt ods odp epub rtf key pages numbers zip".split()
+)
+
+
+#: The converters used by default: those that run in this process. ``bytes_to_markdown``
+#: also converts e-books, ODT, RTF and HTML by running ``pandoc`` or ``calibre`` with no
+#: time limit, which a ranking pass over a whole home folder must not do unasked: pass
+#: ``converters=`` to opt in.
+DFLT_CONVERTED_SUFFIXES = ("pdf", "docx", "xlsx", "pptx", "ipynb")
+
+
+def _default_converters(
+    suffixes: Iterable[str] = DFLT_CONVERTED_SUFFIXES,
+) -> dict[str, Callable[[bytes], str]]:
+    """``bytes_to_markdown``'s converters for ``suffixes`` (those whose libraries are
+    installed), with PDF OCR off: ranking a folder is not the place to OCR every scanned
+    page."""
+    try:
+        from dn import src
+    except ImportError:  # pragma: no cover - dn is a dependency
+        return {}
+    converters = {k: v for k, v in src.dflt_converters.items() if k in set(suffixes)}
+    if "pdf" in converters and hasattr(src, "pdf_to_markdown"):
+        converters["pdf"] = functools.partial(src.pdf_to_markdown, ocr=False)
+    return converters
+
+
+def document_reader(
+    *,
+    converters: dict[str, Callable[[bytes], str]] | None = None,
+    max_bytes: int = DFLT_MAX_READ_BYTES,
+    max_convert_bytes: int = DFLT_MAX_CONVERT_BYTES,
+    binary_suffixes: Iterable[str] = DFLT_BINARY_SUFFIXES,
+) -> TextReader:
+    """The default ``read_text``: plain text as :func:`read_text_file` does, and for a
+    suffix that ``converters`` knows (PDF, Word, Excel, PowerPoint, notebooks) the
+    converted Markdown, cut to ``max_bytes`` characters.
+
+    ``converters`` maps a suffix (no dot) to ``bytes -> str``; the default is the
+    in-process subset of ``dn.src.dflt_converters`` (what ``contaix.bytes_to_markdown``
+    uses; :data:`DFLT_CONVERTED_SUFFIXES`) with PDF OCR off. There is no time limit on a
+    conversion: a pathological file (a zip bomb under ``max_convert_bytes``) can be slow. A converter whose library is not installed is simply absent, so that kind (any of
+    ``binary_suffixes``) stays ``extraction_empty`` and its raw bytes are never ranked (no
+    new dependency). A conversion that raises, or a file over
+    ``max_convert_bytes``, reads as ``""`` and is logged, never raised: one bad file must
+    not stop a search.
+
+    >>> read = document_reader(converters={"x": lambda b: b.decode().upper()})
+    >>> import tempfile, pathlib
+    >>> f = pathlib.Path(tempfile.mkdtemp()) / "a.x"; _ = f.write_bytes(b"hello")
+    >>> read(f)
+    'HELLO'
+    """
+    table = converters
+    binary = frozenset(binary_suffixes)
+
+    def read(path: Path) -> str:
+        nonlocal table
+        if table is None:
+            table = _default_converters()
+        suffix = Path(path).suffix.lower().lstrip(".")
+        convert = table.get(suffix)
+        if convert is None and suffix in binary:
+            return ""
+        if convert is not None:
+            try:
+                if Path(path).stat().st_size <= max_convert_bytes:
+                    text = convert(Path(path).read_bytes())
+                    if text:
+                        return text[:max_bytes]
+            except Exception as error:  # noqa: BLE001 - a converter is foreign code
+                _log.warning(
+                    "cannot convert %s: %s: %s", path, type(error).__name__, error
+                )
+            return ""  # never the raw bytes of a format that has a converter
+        return read_text_file(path, max_bytes=max_bytes)
+
+    return read
+
+
 _UNSPACED_SCRIPTS = re.compile("[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]")
 
 
@@ -239,6 +339,8 @@ def find_documents(
     noise_dirs: Sequence[str] = DFLT_NOISE_DIRS,
     read_text: TextReader | None = None,
     max_read_bytes: int = DFLT_MAX_READ_BYTES,
+    cloud_stub_rules: Sequence[dict] = DFLT_CLOUD_STUB_RULES,
+    stat: Callable[[str], object] = os.stat,
     manifest_path: str | Path | None = None,
     log_path: str | Path | None = None,
 ) -> list[dict]:
@@ -248,11 +350,17 @@ def find_documents(
     (core first) then path, with ``paths`` (every absolute, symlink-resolved path of
     that content), ``sha256``, ``kind`` (suffix), ``size``, ``ring``,
     ``hints_present``, ``extraction_empty`` (the text could not be read, so the ring is
-    only the recall stage's guess) and ``truncated`` (the file is longer than
+    only the recall stage's guess) and ``truncated`` (the text reached
     ``max_read_bytes``, so a topic further in was not seen).
 
-    ``read_text`` (``path -> text``) is the precision stage's reader: the default reads
-    plain text; pass one that extracts PDF/Office text to rank those files too. A file
+    ``read_text`` (``path -> text``) is the precision stage's reader: the default is
+    :func:`document_reader` (plain text, and PDF/Office/notebook text through
+    ``bytes_to_markdown``'s converters that are installed); a kind without a converter
+    stays ``extraction_empty``. ``cloud_stub_rules`` (data, see :mod:`contaix.cloudstubs`;
+    ``()`` turns them off) say which files are pointers or placeholders: those are never
+    read or hashed, are found by file name as well as by the searcher, and enter the
+    ``doubtful`` ring with a ``cloud_stub`` entry (``rule``, and ``doc_id``/``url`` or
+    ``real_name`` when known). ``stat`` is the seam for their flags. A file
     that cannot be hashed (unreadable, or gone since the search) is skipped and listed
     under ``skipped`` in the search log.
 
@@ -268,16 +376,28 @@ def find_documents(
         if not Path(root).is_dir():
             raise NotADirectoryError(f"root is not a folder: {root}")
     searcher = searcher or default_searcher()
-    read_text = read_text or functools.partial(read_text_file, max_bytes=max_read_bytes)
-    hits = sorted(
-        {str(Path(p).resolve()) for p in searcher(topic, roots, noise_dirs=noise_dirs)}
-    )
+    read_text = read_text or document_reader(max_bytes=max_read_bytes)
+    found = list(searcher(topic, roots, noise_dirs=noise_dirs))
+    if cloud_stub_rules:
+        found += stub_name_hits(
+            topic,
+            roots,
+            skip=lambda directory: _in_noise(directory, noise_dirs),
+            rules=cloud_stub_rules,
+            stat=stat,
+        )
+    hits = sorted({str(Path(p).resolve()) for p in found})
     by_hash: dict[str, dict] = {}
     skipped: list[dict] = []
     for hit in hits:
         path = Path(hit)
         try:
             if not path.is_file():
+                continue
+            if rule := rule_for(path, rules=cloud_stub_rules, stat=stat):
+                by_hash[f"stub:{hit}"] = stub_entry(
+                    path, rule, size=path.stat().st_size
+                )
                 continue
             digest = _sha256(path)
             size = path.stat().st_size
@@ -298,7 +418,7 @@ def find_documents(
             ring=ring,
             hints_present=present,
             extraction_empty=not text,
-            truncated=size > max_read_bytes,
+            truncated=len(text.encode("utf-8", "replace")) >= max_read_bytes,
         )
     manifest = sorted(
         by_hash.values(), key=lambda e: (RINGS.index(e["ring"]), e["paths"][0])
@@ -312,6 +432,7 @@ def find_documents(
             searcher=getattr(searcher, "__name__", type(searcher).__name__),
             recall_hits=len(hits),
             distinct_contents=len(manifest),
+            cloud_stubs=sum("cloud_stub" in e for e in manifest),
             rings={r: sum(e["ring"] == r for e in manifest) for r in RINGS},
             skipped=skipped,
         )
