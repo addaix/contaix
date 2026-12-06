@@ -414,6 +414,7 @@ _EMPHASIS_ONLY = re.compile(r"[\s*_]*[*_][\s*_]*")
 
 
 def _text_escape(text: str) -> str:
+    # TODO: drop this wrapper when scraped fixes the double escape (thorwhalen/scraped#49)
     """:func:`scraped.html_markdown.narrow_text_escape`, with a lone ``*`` or ``_`` escaped once.
 
     ``narrow_text_escape`` escapes such text and then escapes the backslash it just wrote,
@@ -429,18 +430,42 @@ def _text_escape(text: str) -> str:
     return narrow_text_escape(text)
 
 
-#: a line start (after quote and list markers) where ``#`` is followed by a non-space: no
-#: CommonMark heading, but python-markdown reads ``#hashtag`` as one
-_HASH_START = re.compile(
-    r"^(?P<lead>(?:[ \t]*(?:>[ \t]?|[-*+][ \t]+|\d{1,9}[.)][ \t]+))*[ \t]*)(?P<hash>#{1,6})(?=[^\s#])"
-)
-_FENCE = re.compile(r"^[ \t]*(?P<mark>`{3,}|~{3,})")
+_FENCE = re.compile(r"(?P<mark>`{3,}|~{3,})(?P<info>.*)")
+_LIST_MARKER = re.compile(r"(?:[-*+]|\d{1,9}[.)])[ \t]")
+
+
+def _split_prefix(line: str) -> tuple[str, str]:
+    """``(prefix, rest)``: the quote and list markers a line opens with, then the rest.
+
+    Scanned by hand, one pass, so no input can make it backtrack (a regex over the same
+    shape is exponential on nested quotes).
+    """
+    i, n = 0, len(line)
+    while i < n:
+        j = i
+        while j < n and line[j] in " \t":
+            j += 1
+        if line.startswith(">", j):
+            i = j + 1
+            if i < n and line[i] in " \t":
+                i += 1
+        elif (m := _LIST_MARKER.match(line, j)) is not None:
+            i = m.end()
+            while i < n and line[i] in " \t":
+                i += 1
+        else:
+            i = j
+            break
+    return line[:i], line[i:]
 
 
 def _escape_hash_starts(markdown: str) -> str:
     """Escape a ``#`` that starts a line and is glued to its word (``#hashtag``), outside fences.
 
-    A heading the converter writes is ``# Title`` with a space, so only text is touched.
+    python-markdown reads ``#hashtag`` as a heading, CommonMark does not. A heading the
+    converter writes is ``# Title`` with a space, so only text is touched. Fences are
+    tracked on what follows the quote and list markers, and a backtick fence's info
+    string holds no backtick (so inline code that starts a line is not a fence).
 
     >>> print(_escape_hash_starts("#tag one\\n\\n# Title\\n\\n- ##two"))
     \\#tag one
@@ -452,22 +477,28 @@ def _escape_hash_starts(markdown: str) -> str:
     ```
     #!/bin/sh
     ```
+    >>> print(_escape_hash_starts("```x``` y\\n#tag"))
+    ```x``` y
+    \\#tag
     """
     out, fence = [], ""
     for line in markdown.split("\n"):
-        opening = _FENCE.match(line)
+        prefix, rest = _split_prefix(line)
+        opening = _FENCE.fullmatch(rest.rstrip("\r"))
         if fence:
             if (
                 opening
                 and opening["mark"][0] == fence[0]
                 and len(opening["mark"]) >= len(fence)
-                and not line.strip(fence[0] + " \t")
+                and not opening["info"].strip()
             ):
                 fence = ""
-        elif opening:
+        elif opening and not (opening["mark"][0] == "`" and "`" in opening["info"]):
             fence = opening["mark"]
-        else:
-            line = _HASH_START.sub(lambda m: f"{m['lead']}\\{m['hash']}", line, count=1)
+        elif rest.startswith("#"):
+            hashes = len(rest) - len(rest.lstrip("#"))
+            if hashes <= 6 and len(rest) > hashes and not rest[hashes].isspace():
+                line = f"{prefix}\\{rest}"
         out.append(line)
     return "\n".join(out)
 

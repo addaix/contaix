@@ -36,7 +36,18 @@ def test_sanitize_drops_everything_live():
         '<img src="http://e/track.png" alt="a cat"></body></html>'
     )
     out = sanitize_html(dirty)
-    for bad in ("script", "iframe", "form", "input", "onclick", "onload", "class", "javascript", "<img", "track.png"):
+    for bad in (
+        "script",
+        "iframe",
+        "form",
+        "input",
+        "onclick",
+        "onload",
+        "class",
+        "javascript",
+        "<img",
+        "track.png",
+    ):
         assert bad not in out
     assert "<h1>Title</h1>" in out
     assert '<a href="https://ok.example/">good</a>' in out
@@ -47,7 +58,9 @@ def test_sanitize_closes_unbalanced_tags_and_bounds_depth_and_spans():
     assert sanitize_html("<div><p>unclosed") == "<div><p>unclosed</p></div>"
     deep = sanitize_html("<div>" * 5000 + "x", max_depth=10)
     assert deep.count("<div>") == 10 and deep.count("</div>") == 10 and "x" in deep
-    assert 'colspan="100"' in sanitize_html('<table><tr><td colspan="99999">x</td></tr></table>')
+    assert 'colspan="100"' in sanitize_html(
+        '<table><tr><td colspan="99999">x</td></tr></table>'
+    )
     assert "colspan" not in sanitize_html('<td colspan="javascript:1">x</td>')
 
 
@@ -62,7 +75,8 @@ def test_rewrite_hooks_decide_images_and_links():
 
 def test_markdown_with_sanitize_ignores_scripts_and_unsafe_links():
     md = html_to_clean_markdown(
-        "<p>hi <a href='javascript:x()'>there</a></p><script>x()</script>", sanitize=True
+        "<p>hi <a href='javascript:x()'>there</a></p><script>x()</script>",
+        sanitize=True,
     )
     assert md == "hi there"
 
@@ -91,21 +105,35 @@ def test_sanitize_still_emits_real_links_and_lets_callers_override_escaping():
     raw = html_to_clean_markdown("<p>&lt;b&gt;</p>", sanitize=True, escape_misc=False)
     assert raw == "\\<b\\>"
     # a caller who really wants none passes their own function
-    assert html_to_clean_markdown("<p>&lt;b&gt;</p>", sanitize=True, text_escape=str) == "<b>"
+    assert (
+        html_to_clean_markdown("<p>&lt;b&gt;</p>", sanitize=True, text_escape=str)
+        == "<b>"
+    )
 
 
 def test_sanitize_escapes_only_what_markdown_acts_on_and_keeps_prose_readable():
     prose = "<p>a=b + c | d - e; 1.5 x [y] &amp; `z`</p>"
     narrow = html_to_clean_markdown(prose, sanitize=True)
     assert narrow == "a=b + c | d - e; 1.5 x \\[y\\] \\& \\`z\\`"
-    assert len(narrow) < len(html_to_clean_markdown(prose, sanitize=True, escape_misc=True))
+    assert len(narrow) < len(
+        html_to_clean_markdown(prose, sanitize=True, escape_misc=True)
+    )
 
 
 def test_sanitize_text_stays_text_where_a_sanitiser_alone_could_not_tell():
     """lxml closes <pre> at a list or table, and a ``~~~`` line would swallow the next fence (scraped#41)."""
-    markdown = pytest.importorskip("markdown")  # render the markdown back to html and look for live parts
+    markdown = pytest.importorskip(
+        "markdown"
+    )  # render the markdown back to html and look for live parts
 
-    live = ("<img", "<script", "<a ", "<h1", "<h2", "<hr")  # a list of escaped text is inert
+    live = (
+        "<img",
+        "<script",
+        "<a ",
+        "<h1",
+        "<h2",
+        "<hr",
+    )  # a list of escaped text is inert
     for html in (
         "<pre><ul><li>&lt;img src=x onerror=alert(1)&gt;</li></ul></pre>",
         "<pre><dl><dd>[x](javascript:alert(1))</dd></dl></pre>",
@@ -117,12 +145,20 @@ def test_sanitize_text_stays_text_where_a_sanitiser_alone_could_not_tell():
         out = html_to_clean_markdown(html, sanitize=True)
         shown = markdown.markdown(out, extensions=["fenced_code", "tables"])
         # a fenced block of the page's own <pre> is code: its text is escaped by the renderer
-        assert not any(part in shown.replace("<code>", "").replace("&lt;img", "") for part in live), (html, out, shown)
+        assert not any(
+            part in shown.replace("<code>", "").replace("&lt;img", "") for part in live
+        ), (html, out, shown)
 
 
 def test_sanitize_lets_the_caller_choose_the_escape():
-    assert html_to_clean_markdown("<p>a [b] = c</p>", sanitize=True, text_escape=str.upper) == "A [B] = C"
-    assert html_to_clean_markdown("<p>a [b] = c</p>", sanitize=True, escape_misc=True) == "a \\[b\\] \\= c"
+    assert (
+        html_to_clean_markdown("<p>a [b] = c</p>", sanitize=True, text_escape=str.upper)
+        == "A [B] = C"
+    )
+    assert (
+        html_to_clean_markdown("<p>a [b] = c</p>", sanitize=True, escape_misc=True)
+        == "a \\[b\\] \\= c"
+    )
 
 
 def test_sanitize_a_stray_cell_cannot_open_a_heading_list_or_table():
@@ -133,9 +169,13 @@ def test_sanitize_a_stray_cell_cannot_open_a_heading_list_or_table():
         "<th># x</th>",
         "<td>a</td><td>b</td><br><td>---</td><td>---</td>",
     ):
-        shown = markdown.markdown(html_to_clean_markdown(html, sanitize=True), extensions=["tables"])
+        shown = markdown.markdown(
+            html_to_clean_markdown(html, sanitize=True), extensions=["tables"]
+        )
         assert not any(tag in shown for tag in ("<h1", "<li", "<table")), (html, shown)
-    real = html_to_clean_markdown("<table><tr><th>a</th></tr><tr><td>b</td></tr></table>", sanitize=True)
+    real = html_to_clean_markdown(
+        "<table><tr><th>a</th></tr><tr><td>b</td></tr></table>", sanitize=True
+    )
     assert "| a |" in real and "| b |" in real  # a real table is still a table
 
 
@@ -143,14 +183,22 @@ def test_sanitize_a_backslash_in_a_title_cannot_end_it_early():
     markdown = pytest.importorskip("markdown")
     html = "<a href='http://u' title='x\\\" ) [z](javascript:alert(1)) \"'>t</a>"
     shown = markdown.markdown(html_to_clean_markdown(html, sanitize=True))
-    assert 'href="javascript' not in shown and shown.count("<a ") == 1  # one link; the rest stays inside its title
+    assert (
+        'href="javascript' not in shown and shown.count("<a ") == 1
+    )  # one link; the rest stays inside its title
 
 
 def test_sanitize_escaping_cannot_be_switched_off_by_none_and_falls_back_without_cleaning():
-    out = html_to_clean_markdown("<p>&lt;b&gt; [a]</p>", sanitize=True, text_escape=None)
+    out = html_to_clean_markdown(
+        "<p>&lt;b&gt; [a]</p>", sanitize=True, text_escape=None
+    )
     assert out == "\\<b\\> \\[a\\]"
-    wide = html_to_clean_markdown("<p>&lt;b&gt; [a] = c</p>", sanitize=True, clean=False)
-    assert wide == "\\<b\\> \\[a\\] \\= c"  # escape_misc, since the narrow escape needs the cleaning passes
+    wide = html_to_clean_markdown(
+        "<p>&lt;b&gt; [a] = c</p>", sanitize=True, clean=False
+    )
+    assert (
+        wide == "\\<b\\> \\[a\\] \\= c"
+    )  # escape_misc, since the narrow escape needs the cleaning passes
 
 
 def test_sanitize_title_and_href_cannot_break_out_of_the_link():
@@ -179,7 +227,9 @@ def test_a_pre_inside_a_list_item_is_an_indented_code_block():
 
 
 def test_a_pre_in_an_ordered_list_keeps_its_blank_lines():
-    md = html_to_clean_markdown("<ol><li><p>a</p><pre><code>x\n\nz\n</code></pre></li><li>b</li></ol>")
+    md = html_to_clean_markdown(
+        "<ol><li><p>a</p><pre><code>x\n\nz\n</code></pre></li><li>b</li></ol>"
+    )
     assert md == "1. a\n\n        x\n\n        z\n\n2. b"
 
 
@@ -190,10 +240,14 @@ def test_a_pre_outside_a_list_stays_fenced():
 
 def test_the_indented_block_renders_as_code_in_python_markdown():
     markdown = pytest.importorskip("markdown")
-    md = html_to_clean_markdown("<ul><li>a<pre>x = 1</pre></li><li>b</li></ul>", sanitize=True)
+    md = html_to_clean_markdown(
+        "<ul><li>a<pre>x = 1</pre></li><li>b</li></ul>", sanitize=True
+    )
     rendered = markdown.markdown(md)
     assert "<pre><code>x = 1" in rendered
-    assert rendered.count("<li>") == 2 and "<ul>" not in rendered.split("</pre>")[1]  # b is a sibling
+    assert (
+        rendered.count("<li>") == 2 and "<ul>" not in rendered.split("</pre>")[1]
+    )  # b is a sibling
 
 
 @pytest.mark.parametrize("sanitize", [False, True])
@@ -201,13 +255,17 @@ def test_fence_like_lines_in_a_top_level_pre_cannot_open_a_block(sanitize):
     """The page's own ``` / ~~~ lines are code, never structure (a review's injection case)."""
     html_ = "<pre>a\n   ```\nzzzzz&lt;img src=x onerror=alert(1)&gt;\n   ~~~\nlast</pre><p>after</p>"
     md = html_to_clean_markdown(html_, sanitize=sanitize)
-    assert md.startswith("````\n") and md.count("````") == 2  # a fence longer than any inside
+    assert (
+        md.startswith("````\n") and md.count("````") == 2
+    )  # a fence longer than any inside
     assert md.endswith("````\n\nafter")
     assert "last" in md and "after" in md
 
 
 def test_fence_like_lines_in_a_list_pre_stay_code_with_every_character():
-    md = html_to_clean_markdown("<ul><li>a<pre>foo\n   ```\nb\n~~~\nVISIBLE</pre></li></ul>", sanitize=True)
+    md = html_to_clean_markdown(
+        "<ul><li>a<pre>foo\n   ```\nb\n~~~\nVISIBLE</pre></li></ul>", sanitize=True
+    )
     lines = md.split("\n")
     code = [line for line in lines if line.startswith("        ")]
     assert [c.strip() for c in code] == ["foo", "```", "b", "~~~", "VISIBLE"]
@@ -221,7 +279,9 @@ def test_page_text_cannot_forge_the_placeholder():
 
 
 def test_a_pre_alone_in_its_item_keeps_a_fence_on_the_marker_line():
-    assert html_to_clean_markdown("<ul><li><pre>x</pre></li></ul>") == "* ```\n  x\n  ```"
+    assert (
+        html_to_clean_markdown("<ul><li><pre>x</pre></li></ul>") == "* ```\n  x\n  ```"
+    )
 
 
 # ------------------------------------------------------------- attribute cap (#43)
@@ -245,18 +305,31 @@ def _grown_kb(call):
 @pytest.mark.parametrize(
     "flood",
     [
-        pytest.param("<p " + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ">x</p>", id="spaces"),
-        pytest.param("<p " + "/".join(f"a{i}" for i in range(N_FLOOD)) + ">x</p>", id="slashes"),
-        pytest.param("<p " + "".join(f'a{i}=""' for i in range(N_FLOOD)) + ">x</p>", id="after-a-quote"),
         pytest.param(
-            "<p " + "".join(f"a{i}=1 " + ('b=">" ' if i % 300 == 0 else "") for i in range(N_FLOOD)) + ">x</p>",
+            "<p " + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ">x</p>", id="spaces"
+        ),
+        pytest.param(
+            "<p " + "/".join(f"a{i}" for i in range(N_FLOOD)) + ">x</p>", id="slashes"
+        ),
+        pytest.param(
+            "<p " + "".join(f'a{i}=""' for i in range(N_FLOOD)) + ">x</p>",
+            id="after-a-quote",
+        ),
+        pytest.param(
+            "<p "
+            + "".join(
+                f"a{i}=1 " + ('b=">" ' if i % 300 == 0 else "") for i in range(N_FLOOD)
+            )
+            + ">x</p>",
             id="quoted-gt-every-300",
         ),
     ],
 )
 def test_a_tag_with_a_million_attributes_is_refused_before_it_is_parsed(flood):
     pytest.importorskip("resource")  # POSIX
-    assert _grown_kb(lambda: sanitize_html(flood, max_chars=None)) < 100_000  # the parser never saw it
+    assert (
+        _grown_kb(lambda: sanitize_html(flood, max_chars=None)) < 100_000
+    )  # the parser never saw it
 
 
 def test_a_tag_at_the_limit_is_kept_and_one_over_is_refused():
@@ -280,14 +353,27 @@ def test_max_attrs_is_the_callers_to_set_and_none_lifts_it():
 def test_long_values_and_unrelated_text_are_not_floods():
     title = "word " * 800
     assert sanitize_html(f"<a href='http://e/' title='{title}'>t</a>").startswith("<a ")
-    assert sanitize_html('<svg><path d="' + "M1 2 " * 20000 + '"/></svg><p>ok</p>') == "<p>ok</p>"
-    assert sanitize_html("<p>if x &lt; y then " + "word " * 20000 + "</p>").startswith("<p>if x")
-    assert sanitize_html("<script>if(a<b){" + " x " * 20000 + "}</script><p>ok</p>").endswith("<p>ok</p>")
+    assert (
+        sanitize_html('<svg><path d="' + "M1 2 " * 20000 + '"/></svg><p>ok</p>')
+        == "<p>ok</p>"
+    )
+    assert sanitize_html("<p>if x &lt; y then " + "word " * 20000 + "</p>").startswith(
+        "<p>if x"
+    )
+    assert sanitize_html(
+        "<script>if(a<b){" + " x " * 20000 + "}</script><p>ok</p>"
+    ).endswith("<p>ok</p>")
 
 
 @pytest.mark.parametrize(
     "opener",
-    ["<!--> ", "<!---> ", "<script/> ", "<textarea><!--</textarea> ", "<xmp><!--</xmp> "],
+    [
+        "<!--> ",
+        "<!---> ",
+        "<script/> ",
+        "<textarea><!--</textarea> ",
+        "<xmp><!--</xmp> ",
+    ],
     ids=["comment-gt", "comment-dash-gt", "script-slash", "textarea", "xmp"],
 )
 def test_the_parsers_own_idea_of_a_tag_decides_what_is_counted(opener):
@@ -297,7 +383,9 @@ def test_the_parsers_own_idea_of_a_tag_decides_what_is_counted(opener):
     assert _grown_kb(lambda: sanitize_html(flood, max_chars=None)) < 100_000
 
 
-@pytest.mark.parametrize("opener", ['<x a=b"> ', '<p "> '], ids=["stray-quote", "bare-quote"])
+@pytest.mark.parametrize(
+    "opener", ['<x a=b"> ', '<p "> '], ids=["stray-quote", "bare-quote"]
+)
 def test_a_stray_quote_makes_what_follows_text_not_a_flood(opener):
     """The parser takes quotes as delimiters only after ``=``: the attributes here are text."""
     text = opener + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ' "'
@@ -306,7 +394,9 @@ def test_a_stray_quote_makes_what_follows_text_not_a_flood(opener):
 
 def test_a_script_body_and_comment_are_not_scanned_as_tags():
     big = " x " * 20000
-    assert sanitize_html("<script>if(a<b){" + big + "}</script><p>ok</p>") == "<p>ok</p>"
+    assert (
+        sanitize_html("<script>if(a<b){" + big + "}</script><p>ok</p>") == "<p>ok</p>"
+    )
     assert sanitize_html("<!-- <b " + big + " --><p>ok</p>") == "<p>ok</p>"
 
 
@@ -315,14 +405,20 @@ def test_a_script_body_and_comment_are_not_scanned_as_tags():
 def test_code_in_a_quoted_list_cannot_break_out_in_commonmark(outer, lst):
     md_it = pytest.importorskip("markdown_it")
     payload = "<img src=x onerror=alert(1)>"
-    html_ = outer.format(f"<{lst}><li><pre>{payload.replace('<', '&lt;').replace('>', '&gt;')}</pre></li></{lst}>")
+    html_ = outer.format(
+        f"<{lst}><li><pre>{payload.replace('<', '&lt;').replace('>', '&gt;')}</pre></li></{lst}>"
+    )
     md = html_to_clean_markdown(html_, sanitize=True)
-    rendered = md_it.MarkdownIt("commonmark").render(md)  # html disabled in "zero"; here: commonmark allows raw html
+    rendered = md_it.MarkdownIt("commonmark").render(
+        md
+    )  # html disabled in "zero"; here: commonmark allows raw html
     assert "<img" not in rendered.replace("&lt;img", "")
 
 
 def test_a_token_that_finds_no_line_comes_back_as_escaped_text():
-    md = html_to_clean_markdown("<table><tr><td><ul><li>a<pre>x [y](z)</pre></li></ul></td></tr></table>")
+    md = html_to_clean_markdown(
+        "<table><tr><td><ul><li>a<pre>x [y](z)</pre></li></ul></td></tr></table>"
+    )
     assert "codeblock" not in md and "x \\[y\\](z)" in md
 
 
@@ -358,7 +454,9 @@ def _rendered(markdown_text):
 )
 def test_a_lone_star_or_underscore_between_markers_is_escaped_once(html, expected):
     out = html_to_clean_markdown(html, sanitize=True)
-    assert out == expected  # one backslash: no stray `\` shown, and the star is not live
+    assert (
+        out == expected
+    )  # one backslash: no stray `\` shown, and the star is not live
     for shown in _rendered(out):
         assert "<hr" not in shown and "\\" not in shown, (html, out, shown)
 
@@ -366,7 +464,9 @@ def test_a_lone_star_or_underscore_between_markers_is_escaped_once(html, expecte
 def test_a_star_between_bold_tags_shows_as_a_star_not_a_rule_or_a_backslash():
     out = html_to_clean_markdown("<p><b>a</b>*<b>b</b></p>", sanitize=True)
     for shown in _rendered(out):
-        assert shown.count("<strong>") == 2 and "*" in shown.replace("<strong>", ""), shown
+        assert shown.count("<strong>") == 2 and "*" in shown.replace("<strong>", ""), (
+            shown
+        )
 
 
 def test_text_before_a_heading_inside_a_link_does_not_open_a_line_with_the_heading():
@@ -374,7 +474,9 @@ def test_text_before_a_heading_inside_a_link_does_not_open_a_line_with_the_headi
     out = html_to_clean_markdown(html, sanitize=True)
     assert out == "lead in\n\n## [Head](https://example.org/)"
     for shown in _rendered(out):
-        assert shown.count("<h2") == 1 and "lead in" in shown and "<h2>lead" not in shown
+        assert (
+            shown.count("<h2") == 1 and "lead in" in shown and "<h2>lead" not in shown
+        )
 
 
 @pytest.mark.parametrize(
@@ -397,14 +499,56 @@ def test_a_hashtag_at_a_line_start_is_text_not_a_heading(html, expected):
 def test_real_headings_and_code_are_not_touched_by_the_hashtag_escape():
     html = "<h1>Title</h1><pre>#!/bin/sh\n#comment\n</pre><p>a #inline tag</p>"
     out = html_to_clean_markdown(html, sanitize=True)
-    assert out.startswith("# Title") and "#!/bin/sh\n#comment" in out and "a #inline tag" in out
+    assert (
+        out.startswith("# Title")
+        and "#!/bin/sh\n#comment" in out
+        and "a #inline tag" in out
+    )
     assert "\\#" not in out
 
 
 def test_a_hashtag_inside_list_code_is_code_and_stays_as_written():
-    out = html_to_clean_markdown("<ul><li>x<pre>#!/bin/sh\n#tag\n</pre></li></ul>", sanitize=True)
+    out = html_to_clean_markdown(
+        "<ul><li>x<pre>#!/bin/sh\n#tag\n</pre></li></ul>", sanitize=True
+    )
     assert "#!/bin/sh" in out and "\\#" not in out
 
 
 def test_without_sanitize_the_output_is_as_before():
-    assert html_to_clean_markdown("<p>#hashtag</p>") == "#hashtag"  # opt-in: untrusted html only
+    assert (
+        html_to_clean_markdown("<p>#hashtag</p>") == "#hashtag"
+    )  # opt-in: untrusted html only
+
+
+def test_the_hash_escape_cannot_be_made_exponential_by_nesting():
+    import time
+
+    html = "<blockquote>" * 40 + "<p>x</p>" + "</blockquote>" * 40
+    start = time.perf_counter()
+    html_to_clean_markdown(html, sanitize=True)
+    assert time.perf_counter() - start < 5
+    from contaix.htmlmd import _escape_hash_starts
+
+    start = time.perf_counter()
+    _escape_hash_starts("> " * 50_000 + "x\n" + "- \t" * 30 + "x")
+    assert time.perf_counter() - start < 2
+
+
+def test_inline_code_that_starts_a_line_does_not_hide_later_hashtags():
+    out = html_to_clean_markdown("<p><code>```</code></p><p>#after</p>", sanitize=True)
+    assert out.endswith("\\#after")
+    out = html_to_clean_markdown(
+        "<p><code>```</code> tail</p><p>#after</p>", sanitize=True
+    )
+    assert out.endswith("\\#after")
+    for shown in _rendered(out):
+        assert "<h1" not in shown
+
+
+def test_code_inside_a_quote_keeps_its_hash_lines():
+    out = html_to_clean_markdown(
+        "<blockquote><pre>#!/bin/sh\n#x\n</pre></blockquote>", sanitize=True
+    )
+    assert "#!/bin/sh" in out and "\\#" not in out
+    for shown in _rendered(out):
+        assert "\\#" not in shown
