@@ -15,7 +15,7 @@ from contaix import bytes_to_markdown
 
 path = "deck.pptx"
 md = bytes_to_markdown(open(path, "rb").read(), key=path)  # format from the extension
-md = bytes_to_markdown(data, input_format="pdf")            # or say it
+md = bytes_to_markdown(data, input_format="pdf")  # or say it
 ```
 
 Formats: PDF (text under `### Page N` headers; scanned pages fall back to OCR when OCR is installed), DOCX, XLSX, PPTX, HTML, IPYNB. Plain text decodes as is. A format with no converter goes to the fallback, which decodes the bytes as text or returns a "Conversion Failed" block: check the output before trusting it.
@@ -27,7 +27,7 @@ from dol import Files
 from contaix import bytes_store_to_markdown_store
 
 src, out = Files("/path/to/documents"), {}
-bytes_store_to_markdown_store(src, out)   # out: {name: markdown}
+bytes_store_to_markdown_store(src, out)  # out: {name: markdown}
 ```
 
 Pass a `Files("/path/out")` as the target to write the converted files instead of holding them in memory.
