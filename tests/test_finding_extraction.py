@@ -9,6 +9,7 @@ import io
 import json
 import os
 import zipfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -334,8 +335,8 @@ def test_noise_folders_given_as_paths_are_pruned_in_the_stub_walk(tmp_path):
         stat=flags(0),
         noise_dirs=["Library/Caches"],
     )
-    assert [e["paths"][0].split(str(tmp_path))[1] for e in manifest] == [
-        "/Library/keep/whale.gdoc"
+    assert [Path(e["paths"][0]).relative_to(tmp_path).as_posix() for e in manifest] == [
+        "Library/keep/whale.gdoc"
     ]
 
 

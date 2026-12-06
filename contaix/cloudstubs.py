@@ -154,7 +154,7 @@ def stub_name_hits(
     """Stubs whose **file name** contains ``topic`` (case-insensitive) under ``roots``.
 
     A stub has no text for a searcher to find, so the name is all the recall stage has.
-    A folder is not entered when ``skip(path relative to its root)`` says so (the noise
+    A folder is not entered when ``skip(path relative to its root, with ``/`` separators)`` says so (the noise
     folders); only files whose name already contains the topic are stat'ed. A folder
     that cannot be listed is logged and skipped.
     """
@@ -163,11 +163,9 @@ def stub_name_hits(
     for root in roots:
         root = os.path.expanduser(str(root))
         for folder, dirs, files in os.walk(root, onerror=_warn_unlistable):
-            relative = os.path.relpath(folder, root)
+            relative = os.path.relpath(folder, root).replace(os.sep, "/")
             dirs[:] = [
-                d
-                for d in dirs
-                if not skip(d if relative == "." else os.path.join(relative, d))
+                d for d in dirs if not skip(d if relative == "." else f"{relative}/{d}")
             ]
             for name in files:
                 if needle in name.casefold():
