@@ -28,7 +28,7 @@ from scraped.html_markdown import (
     narrow_text_escape,
 )
 
-__all__ = ["html_to_clean_markdown", "sanitize_html"]
+__all__ = ["html_to_clean_markdown", "sanitize_html", "html5lib_normalize"]
 
 #: nesting depth beyond which tags are unwrapped (their content stays)
 DFLT_MAX_DEPTH = 100
@@ -122,6 +122,64 @@ def _safe_link(value: str | None) -> bool:
         return False
 
 
+def html5lib_normalize(text: str) -> str:
+    """Re-read ``text`` the way a browser does (the HTML5 tokenizer and tree builder of
+    ``html5lib``) and write it back as html the stdlib parser reads the same way.
+
+    The stdlib tokenizer behind :func:`sanitize_html` differs from a browser's in raw-text
+    elements, double-escaped scripts and ``title``/``textarea`` handling (and between Python
+    patch releases). This closes the class: elements :data:`DROPPED_TAGS` names (script,
+    style, svg, ...) and comments are removed *from the tree*, so no raw-text element reaches
+    the stdlib parser, whose reading of one could differ; what is left is balanced and
+    escaped. ``html5lib`` is optional (the ``html5`` extra of this package): without it this
+    raises ``ImportError``. Pass it as ``sanitize_html(text, normalize=html5lib_normalize)``.
+
+    It is bounded by ``sanitize_html``'s ``max_chars`` only: the attribute cap
+    (``max_attrs``) runs on the stdlib pass *after* this one, so a tag with a million
+    attributes is still built by html5lib first.
+
+    >>> html5lib_normalize("<p>a</p><script>x()</script><b>b")  # doctest: +SKIP
+    '<html><head></head><body><p>a</p><b>b</b></body></html>'
+    """
+    try:
+        import html5lib
+    except ImportError as error:
+        raise ImportError(
+            "html5lib_normalize needs html5lib (the html5 extra of contaix)"
+        ) from error
+    root = html5lib.parse(
+        text, treebuilder="etree", namespaceHTMLElements=False, scripting=True
+    )  # scripting on: <noscript> is raw text, as in the browser that runs scripts
+
+    def drop(parent) -> None:
+        kept: list = []
+        carry = (
+            parent.text or ""
+        )  # the tails of removed elements join the text before them
+        for child in list(parent):
+            name = child.tag.rsplit("}", 1)[-1] if isinstance(child.tag, str) else None
+            if name is None or name in DROPPED_TAGS:  # a comment, or a dropped element
+                tail = child.tail or ""
+                if kept:
+                    kept[-1].tail = (kept[-1].tail or "") + tail
+                else:
+                    carry += tail
+                parent.remove(child)
+                continue
+            drop(child)
+            kept.append(child)
+        parent.text = carry or None
+
+    drop(root)
+    return html5lib.serialize(
+        root,
+        tree="etree",
+        omit_optional_tags=False,
+        quote_attr_values="always",
+        minimize_boolean_attributes=False,
+    )
+
+
 def sanitize_html(
     text: str,
     *,
@@ -131,6 +189,7 @@ def sanitize_html(
     max_span: int = DFLT_MAX_SPAN,
     max_chars: int | None = DFLT_MAX_CHARS,
     max_attrs: int | None = DFLT_MAX_ATTRS,
+    normalize: Callable[[str], str] | None = None,
 ) -> str:
     """The content of an html page as a safe fragment: structure and words, nothing live.
 
@@ -142,6 +201,11 @@ def sanitize_html(
     before the page is parsed: the memory the parser spends on one tag grows with its
     attribute list (a million attributes cost about half a gigabyte), whatever the size
     of the page.
+
+    ``normalize`` (``html -> html``, default none) runs first, after the size limit: pass
+    :func:`html5lib_normalize` to have a browser-grade tokenizer read the page before the
+    allow-list does, which closes the differences between the stdlib tokenizer and a
+    browser's (needs the optional ``html5lib``).
 
     Only :data:`ALLOWED_TAGS` survive, with a few plain attributes (:data:`KEEP_ATTRS`):
     no script, style, frame, form, event handler, ``class`` or ``id``. A link keeps only an
@@ -164,6 +228,8 @@ def sanitize_html(
             f"the html is {len(text):,} characters, over the limit of {max_chars:,} "
             "(max_chars=None lifts it): untrusted html is not parsed past it"
         )
+    if normalize is not None:
+        text = normalize(text)
     out: list[str] = []
     open_tags: list[str] = []
     skip: list[str] = []  # the dropped elements we are inside
@@ -510,6 +576,7 @@ def html_to_clean_markdown(
     ignore_images: bool = True,
     include_links: bool = True,
     sanitize: bool = False,
+    normalize: Callable[[str], str] | None = None,
     **markdownify_options,
 ) -> str:
     """Convert HTML to clean markdown (via ``markdownify``, MIT-licensed).
@@ -538,6 +605,9 @@ def html_to_clean_markdown(
         own function) or ``escape_misc`` (markdownify's wider escaping). The escape runs on
         the tree that is converted, outside code, and the line starts that no text escape
         can cover (lists, headings, fences, tables) are escaped by ``scraped`` as well.
+    normalize : callable, optional
+        With ``sanitize=True``: ``html -> html`` run before the allow-list, e.g.
+        :func:`html5lib_normalize` (a browser-grade tokenizer; needs ``html5lib``).
     **markdownify_options
         Options for ``markdownify.MarkdownConverter``, overriding
         :data:`HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise ``TypeError``
@@ -560,7 +630,7 @@ def html_to_clean_markdown(
             "Pass body_width=0 (the default)."
         )
     if sanitize:
-        html = sanitize_html(html)
+        html = sanitize_html(html, normalize=normalize)
         # Text nodes are decoded to plain text by the converter: escape their markdown and
         # html syntax so entity-escaped tags and ``[x](javascript:..)`` stay literal text.
         # Whoever passes escape_misc or their own text_escape owns the escaping.

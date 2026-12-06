@@ -61,8 +61,12 @@ pdf = [
 dedup = [
     "hg",  # deduplicate_string_lines, used by min_number_of_duplicated_lines
 ]
+html5 = [
+    "html5lib",  # html5lib_normalize: a browser-grade tokenizer in front of sanitize_html
+]
 all = [
     "pdfdol",
+    "html5lib",
     "hg",
     "dn[all]",
 ]
