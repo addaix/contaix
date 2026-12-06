@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import html
 import re
+import secrets
 from collections.abc import Callable
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
@@ -33,6 +34,8 @@ __all__ = ["html_to_clean_markdown", "sanitize_html"]
 DFLT_MAX_DEPTH = 100
 #: ceiling for ``colspan`` / ``rowspan``
 DFLT_MAX_SPAN = 100
+#: most attributes one tag may carry in :func:`sanitize_html`: a real tag has a handful
+DFLT_MAX_ATTRS = 1000
 #: longest html (in characters) :func:`sanitize_html` takes by default: about 20 MB
 DFLT_MAX_CHARS = 20_000_000
 
@@ -79,6 +82,13 @@ _HIDING_STYLE = re.compile(
 _HEAD_TAGS = frozenset("title meta link style script base noscript template".split())
 
 
+try:  # the stdlib parser's own start-tag patterns, for the attribute cap's early exit
+    from html.parser import attrfind_tolerant as _ATTRFIND
+    from html.parser import tagfind_tolerant as _TAGFIND
+except ImportError:  # pragma: no cover  (a Python that renamed them: the cap then counts after parsing)
+    _ATTRFIND = _TAGFIND = None
+
+
 def _visible(text: str) -> str:
     return _INVISIBLE.sub("", text)
 
@@ -118,13 +128,18 @@ def sanitize_html(
     max_depth: int = DFLT_MAX_DEPTH,
     max_span: int = DFLT_MAX_SPAN,
     max_chars: int | None = DFLT_MAX_CHARS,
+    max_attrs: int | None = DFLT_MAX_ATTRS,
 ) -> str:
     """The content of an html page as a safe fragment: structure and words, nothing live.
 
     A page longer than ``max_chars`` (default :data:`DFLT_MAX_CHARS`; ``None`` for no limit)
     raises ``ValueError`` before anything is parsed: the cost of parsing untrusted html grows
     with its size (a tag with a million attributes cost 800 MB), so the limit is the caller's
-    to set, not a silent truncation.
+    to set, not a silent truncation. For the same reason a tag with more than ``max_attrs``
+    attributes (default :data:`DFLT_MAX_ATTRS`; ``None`` for no limit) raises ``ValueError``,
+    before the page is parsed: the memory the parser spends on one tag grows with its
+    attribute list (a million attributes cost about half a gigabyte), whatever the size
+    of the page.
 
     Only :data:`ALLOWED_TAGS` survive, with a few plain attributes (:data:`KEEP_ATTRS`):
     no script, style, frame, form, event handler, ``class`` or ``id``. A link keeps only an
@@ -155,7 +170,46 @@ def sanitize_html(
     ] = []  # `<!--<script>` seen inside a dropped script: one end tag to ignore
 
     class Cleaner(HTMLParser):
+        def _refuse_flood(self, i, name_at):
+            """Count the attributes of the tag at ``i`` with the parser's own patterns,
+            stopping at the limit, *before* the parser builds them: its memory (and its
+            regex's) grows with a tag's attributes, so the limit cannot wait for
+            ``handle_starttag``. Called only for real tags (no comment, script or style
+            content), and the patterns end where the parser ends the tag."""
+            if max_attrs is None or _TAGFIND is None:
+                return
+            raw = self.rawdata
+            near = raw[i : i + 2 * max_attrs + 2]  # a tag this short cannot have too many
+            end = near.find(">")
+            if end >= 0 and '"' not in near[:end] and "'" not in near[:end]:
+                return
+            found = _TAGFIND.match(raw, name_at)
+            if not found:
+                return
+            k, n = found.end(), 0
+            while (attr := _ATTRFIND.match(raw, k)) and attr.end() > k:
+                n += 1
+                if n > max_attrs:
+                    raise ValueError(
+                        f"a <{found.group(1).lower()}> tag has more than "
+                        f"{max_attrs:,} attributes (max_attrs=None lifts it)"
+                    )
+                k = attr.end()
+
+        def parse_starttag(self, i):
+            self._refuse_flood(i, i + 1)
+            return super().parse_starttag(i)
+
+        def parse_endtag(self, i):  # the parser tokenizes an end tag's attributes too
+            self._refuse_flood(i, i + 2)
+            return super().parse_endtag(i)
+
         def handle_starttag(self, tag, attrs):
+            if max_attrs is not None and len(attrs) > max_attrs:  # the backstop
+                raise ValueError(
+                    f"a <{tag}> tag has {len(attrs):,} attributes, over the limit of "
+                    f"{max_attrs:,} (max_attrs=None lifts it)"
+                )
             if tag == "body" and skip and skip[0] in ("head", "title"):
                 skip.clear()  # </head> or </title> was left out: the body starts here
             if skip and skip[0] == "head" and tag not in _HEAD_TAGS:
@@ -253,6 +307,84 @@ def sanitize_html(
     return "".join(out).strip()
 
 
+def _stash_list_code(html: str) -> tuple[str, dict[str, str]]:
+    """Replace each ``<pre>`` inside a list item with a paragraph holding a random token.
+
+    Returns the html and ``{token: code text}``. The token is unguessable (so page text
+    cannot forge one) and plain letters and digits (so no escaping touches it);
+    :func:`_restore_list_code` puts the code back as an indented block. Html without a
+    ``<pre>`` in a list is returned as it came.
+    """
+    if not re.search(r"<pre\b", html, re.I) or not re.search(r"<li\b", html, re.I):
+        return html, {}
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html, "lxml")
+    stash: dict[str, str] = {}
+    for pre in soup.find_all("pre"):
+        if pre.find_parent("li") is None:
+            continue
+        token = "codeblock" + secrets.token_hex(12)
+        stash[token] = pre.get_text()
+        holder = soup.new_tag("p")
+        holder.string = token
+        pre.replace_with(holder)
+    return (str(soup), stash) if stash else (html, {})
+
+
+def _restore_list_code(markdown: str, stash: dict[str, str]) -> str:
+    """Write each stashed code text where its token stands, as an indented code block.
+
+    python-markdown's ``fenced_code`` does not nest in lists (markdown-it and pandoc do),
+    so a fence there shows as text; an indented block reads as code everywhere.
+    python-markdown reads a list item's content only when it is indented by a multiple
+    of four, so the code is indented to the next multiple of four at or past four beyond
+    its item's content (eight for a top-level item): a CommonMark parser then keeps one
+    or two leading spaces in the code, which are harmless. Only the lines holding a
+    token are touched, so nothing the page wrote can open or close a block. A token in
+    a quote or on a list marker's own line keeps a fenced block there.
+
+    >>> t = "codeblock" + "0" * 24
+    >>> print(_restore_list_code(f"* a\\n\\n  {t}\\n* b", {t: "x = 1\\n\\ny"}))
+    * a
+    <BLANKLINE>
+            x = 1
+    <BLANKLINE>
+            y
+    <BLANKLINE>
+    * b
+    """
+    if not stash:
+        return markdown
+    token = re.compile(r"^(?P<prefix>[ >]*)(?P<marker>(?:[*+-]|\d+[.)]) +)?(?P<t>codeblock[0-9a-f]{24}) *$")
+    lines = markdown.split("\n")
+    out: list[str] = []
+    for n, line in enumerate(lines):
+        m = token.match(line)
+        code = stash.get(m["t"]) if m else None
+        if code is None:
+            out.append(line)
+            continue
+        code_lines = code.replace("\r\n", "\n").strip("\n").split("\n")
+        prefix = m["prefix"]
+        if m["marker"] or ">" in prefix:  # keep a fence where an indent cannot say it
+            width = len(prefix) + len(m["marker"] or "")
+            pad = prefix + " " * len(m["marker"] or "") if ">" in prefix else " " * width
+            fence = "`" * max(3, 1 + max((len(r) for c in code_lines for r in re.findall("`+", c)), default=0))
+            first = prefix + m["marker"] if m["marker"] else pad
+            out += [f"{first}{fence}", *[f"{pad}{c}" for c in code_lines], f"{pad}{fence}"]
+        else:
+            pad = " " * (4 * -(-(len(prefix) + 4) // 4))
+            out += [f"{pad}{c}" if c.strip() else "" for c in code_lines]
+        if n + 1 < len(lines) and lines[n + 1].strip():
+            out.append("")  # python-markdown ends the block only at a blank line
+    restored = "\n".join(out)
+    for token_, code in stash.items():  # a token no line held (a table cell, a link): as text
+        if token_ in restored:
+            restored = restored.replace(token_, narrow_text_escape(" ".join(code.split())))
+    return restored
+
+
 def html_to_clean_markdown(
     html: str,
     *,
@@ -325,10 +457,12 @@ def html_to_clean_markdown(
         ):
             markdownify_options.pop("escape_misc", None)
             markdownify_options["text_escape"] = narrow_text_escape
-    return html_to_markdown_str(
+    html, list_code = _stash_list_code(html)
+    markdown = html_to_markdown_str(
         html,
         ignore_images=ignore_images,
         include_links=include_links,
         parser="lxml",
         **markdownify_options,
-    ).strip()
+    )
+    return _restore_list_code(markdown, list_code).strip()

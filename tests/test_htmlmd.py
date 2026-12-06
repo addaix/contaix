@@ -168,3 +168,165 @@ def test_sanitize_title_and_href_cannot_break_out_of_the_link():
 def test_sanitize_survives_a_malformed_host():
     out = html_to_clean_markdown('<p><a href="http://[x">t</a> ok</p>', sanitize=True)
     assert out == "t ok"
+
+
+# ------------------------------------------------------------------ pre in a list (#43)
+
+
+def test_a_pre_inside_a_list_item_is_an_indented_code_block():
+    md = html_to_clean_markdown("<ul><li>a<pre>x = 1\ny = 2</pre></li><li>b</li></ul>")
+    assert md == "* a\n\n        x = 1\n        y = 2\n\n* b"
+
+
+def test_a_pre_in_an_ordered_list_keeps_its_blank_lines():
+    md = html_to_clean_markdown("<ol><li><p>a</p><pre><code>x\n\nz\n</code></pre></li><li>b</li></ol>")
+    assert md == "1. a\n\n        x\n\n        z\n\n2. b"
+
+
+def test_a_pre_outside_a_list_stays_fenced():
+    assert html_to_clean_markdown("<pre>x = 1</pre>") == "```\nx = 1\n```"
+    assert html_to_clean_markdown("<p>a</p><pre>x</pre>") == "a\n\n```\nx\n```"
+
+
+def test_the_indented_block_renders_as_code_in_python_markdown():
+    markdown = pytest.importorskip("markdown")
+    md = html_to_clean_markdown("<ul><li>a<pre>x = 1</pre></li><li>b</li></ul>", sanitize=True)
+    rendered = markdown.markdown(md)
+    assert "<pre><code>x = 1" in rendered
+    assert rendered.count("<li>") == 2 and "<ul>" not in rendered.split("</pre>")[1]  # b is a sibling
+
+
+@pytest.mark.parametrize("sanitize", [False, True])
+def test_fence_like_lines_in_a_top_level_pre_cannot_open_a_block(sanitize):
+    """The page's own ``` / ~~~ lines are code, never structure (a review's injection case)."""
+    html_ = "<pre>a\n   ```\nzzzzz&lt;img src=x onerror=alert(1)&gt;\n   ~~~\nlast</pre><p>after</p>"
+    md = html_to_clean_markdown(html_, sanitize=sanitize)
+    assert md.startswith("````\n") and md.count("````") == 2  # a fence longer than any inside
+    assert md.endswith("````\n\nafter")
+    assert "last" in md and "after" in md
+
+
+def test_fence_like_lines_in_a_list_pre_stay_code_with_every_character():
+    md = html_to_clean_markdown("<ul><li>a<pre>foo\n   ```\nb\n~~~\nVISIBLE</pre></li></ul>", sanitize=True)
+    lines = md.split("\n")
+    code = [line for line in lines if line.startswith("        ")]
+    assert [c.strip() for c in code] == ["foo", "```", "b", "~~~", "VISIBLE"]
+
+
+def test_page_text_cannot_forge_the_placeholder():
+    md = html_to_clean_markdown(
+        "<ul><li>a<pre>real</pre></li></ul><p>codeblock" + "0" * 24 + "</p>"
+    )
+    assert "real" in md and ("codeblock" + "0" * 24) in md
+
+
+def test_a_pre_alone_in_its_item_keeps_a_fence_on_the_marker_line():
+    assert html_to_clean_markdown("<ul><li><pre>x</pre></li></ul>") == "* ```\n  x\n  ```"
+
+
+# ------------------------------------------------------------- attribute cap (#43)
+
+N_FLOOD = 1_000_000
+
+
+def _flood(n, sep=" "):
+    return "<p " + sep.join(f"a{i}=1" for i in range(n)) + ">x</p>"
+
+
+def _grown_kb(call):
+    import resource
+
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    with pytest.raises(ValueError, match="attributes"):
+        call()
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+
+
+@pytest.mark.parametrize(
+    "flood",
+    [
+        pytest.param("<p " + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ">x</p>", id="spaces"),
+        pytest.param("<p " + "/".join(f"a{i}" for i in range(N_FLOOD)) + ">x</p>", id="slashes"),
+        pytest.param("<p " + "".join(f'a{i}=""' for i in range(N_FLOOD)) + ">x</p>", id="after-a-quote"),
+        pytest.param(
+            "<p " + "".join(f"a{i}=1 " + ('b=">" ' if i % 300 == 0 else "") for i in range(N_FLOOD)) + ">x</p>",
+            id="quoted-gt-every-300",
+        ),
+    ],
+)
+def test_a_tag_with_a_million_attributes_is_refused_before_it_is_parsed(flood):
+    pytest.importorskip("resource")  # POSIX
+    assert _grown_kb(lambda: sanitize_html(flood, max_chars=None)) < 100_000  # the parser never saw it
+
+
+def test_a_tag_at_the_limit_is_kept_and_one_over_is_refused():
+    assert sanitize_html(_flood(1000)) == "<p>x</p>"
+    with pytest.raises(ValueError, match="1,000"):
+        sanitize_html(_flood(1001))
+
+
+def test_valueless_attributes_count_too():
+    with pytest.raises(ValueError, match="attributes"):
+        sanitize_html("<p " + " ".join(f"a{i}" for i in range(5000)) + ">x</p>")
+
+
+def test_max_attrs_is_the_callers_to_set_and_none_lifts_it():
+    with pytest.raises(ValueError):
+        sanitize_html("<p a=1 b=2 c=3>x</p>", max_attrs=2)
+    assert sanitize_html("<p a=1 b=2 c=3>x</p>", max_attrs=3) == "<p>x</p>"
+    assert sanitize_html(_flood(2000), max_attrs=None) == "<p>x</p>"
+
+
+def test_long_values_and_unrelated_text_are_not_floods():
+    title = "word " * 800
+    assert sanitize_html(f"<a href='http://e/' title='{title}'>t</a>").startswith("<a ")
+    assert sanitize_html('<svg><path d="' + "M1 2 " * 20000 + '"/></svg><p>ok</p>') == "<p>ok</p>"
+    assert sanitize_html("<p>if x &lt; y then " + "word " * 20000 + "</p>").startswith("<p>if x")
+    assert sanitize_html("<script>if(a<b){" + " x " * 20000 + "}</script><p>ok</p>").endswith("<p>ok</p>")
+
+
+@pytest.mark.parametrize(
+    "opener",
+    ["<!--> ", "<!---> ", "<script/> ", "<textarea><!--</textarea> ", "<xmp><!--</xmp> "],
+    ids=["comment-gt", "comment-dash-gt", "script-slash", "textarea", "xmp"],
+)
+def test_the_parsers_own_idea_of_a_tag_decides_what_is_counted(opener):
+    """A flood the parser reads as a tag is refused whatever came before it (a review's bypasses)."""
+    pytest.importorskip("resource")
+    flood = opener + "<p " + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ">x</p>"
+    assert _grown_kb(lambda: sanitize_html(flood, max_chars=None)) < 100_000
+
+
+@pytest.mark.parametrize("opener", ['<x a=b"> ', '<p "> '], ids=["stray-quote", "bare-quote"])
+def test_a_stray_quote_makes_what_follows_text_not_a_flood(opener):
+    """The parser takes quotes as delimiters only after ``=``: the attributes here are text."""
+    text = opener + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ' "'
+    assert "a0=1" in sanitize_html(text, max_chars=None)
+
+
+def test_a_script_body_and_comment_are_not_scanned_as_tags():
+    big = " x " * 20000
+    assert sanitize_html("<script>if(a<b){" + big + "}</script><p>ok</p>") == "<p>ok</p>"
+    assert sanitize_html("<!-- <b " + big + " --><p>ok</p>") == "<p>ok</p>"
+
+
+@pytest.mark.parametrize("outer", ["<blockquote>{}</blockquote>", "{}"])
+@pytest.mark.parametrize("lst", ["ul", "ol"])
+def test_code_in_a_quoted_list_cannot_break_out_in_commonmark(outer, lst):
+    md_it = pytest.importorskip("markdown_it")
+    payload = "<img src=x onerror=alert(1)>"
+    html_ = outer.format(f"<{lst}><li><pre>{payload.replace('<', '&lt;').replace('>', '&gt;')}</pre></li></{lst}>")
+    md = html_to_clean_markdown(html_, sanitize=True)
+    rendered = md_it.MarkdownIt("commonmark").render(md)  # html disabled in "zero"; here: commonmark allows raw html
+    assert "<img" not in rendered.replace("&lt;img", "")
+
+
+def test_a_token_that_finds_no_line_comes_back_as_escaped_text():
+    md = html_to_clean_markdown("<table><tr><td><ul><li>a<pre>x [y](z)</pre></li></ul></td></tr></table>")
+    assert "codeblock" not in md and "x \\[y\\](z)" in md
+
+
+def test_an_end_tag_with_a_million_attributes_is_refused_too():
+    pytest.importorskip("resource")
+    flood = "<p>x</p " + " ".join(f"a{i}=1" for i in range(N_FLOOD)) + ">"
+    assert _grown_kb(lambda: sanitize_html(flood, max_chars=None)) < 100_000
