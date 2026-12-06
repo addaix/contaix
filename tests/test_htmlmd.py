@@ -552,3 +552,110 @@ def test_code_inside_a_quote_keeps_its_hash_lines():
     assert "#!/bin/sh" in out and "\\#" not in out
     for shown in _rendered(out):
         assert "\\#" not in shown
+
+
+def test_normalize_seam_runs_after_the_size_limit_and_before_the_allow_list():
+    seen = []
+
+    def normalize(text):
+        seen.append(text)
+        return "<p>rewritten</p>"
+
+    assert sanitize_html("<b>x</b>", normalize=normalize) == "<p>rewritten</p>"
+    assert seen == ["<b>x</b>"]
+    with pytest.raises(ValueError):
+        sanitize_html("x" * 20, max_chars=10, normalize=normalize)
+    assert seen == ["<b>x</b>"]  # refused before the normalizer ran
+    out = html_to_clean_markdown("<p>x</p>", sanitize=True, normalize=normalize)
+    assert out == "rewritten"
+
+
+def test_html5lib_normalize_is_optional(monkeypatch):
+    import builtins
+
+    from contaix.htmlmd import html5lib_normalize
+
+    real = builtins.__import__
+
+    def refuse(name, *args, **kwargs):
+        if name == "html5lib":
+            raise ImportError(name)
+        return real(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", refuse)
+    with pytest.raises(ImportError, match="html5"):
+        html5lib_normalize("<p>x</p>")
+
+
+@pytest.mark.parametrize(
+    "page, expected",
+    [
+        (
+            "<p>a</p><script><!--<script></script><b>X</b></script><p>b</p>",
+            "<p>a</p><p>b</p>",
+        ),
+        ("<p>a<script>x()</script>tail <b>b</b></p>", "<p>atail <b>b</b></p>"),
+        ("<p>a</p><!-- c --><b>b</b>tail", "<p>a</p><b>b</b>tail"),
+        ("<noscript><p>hidden</p></noscript><p>shown</p>", "<p>shown</p>"),
+        ("<textarea><b>x</b></textarea><p>y</p>", "&lt;b&gt;x&lt;/b&gt;<p>y</p>"),
+        ("<title><b>t</b></title><p>x</p>", "<p>x</p>"),
+        ("<div><p>unclosed", "<div><p>unclosed</p></div>"),
+    ],
+)
+def test_html5lib_normalize_reads_like_a_browser(page, expected):
+    pytest.importorskip("html5lib")
+    from contaix.htmlmd import html5lib_normalize
+
+    assert sanitize_html(page, normalize=html5lib_normalize) == expected
+
+
+def test_html5lib_normalize_follows_the_spec_where_the_stdlib_tokenizer_does_not():
+    pytest.importorskip("html5lib")
+    from contaix.htmlmd import html5lib_normalize
+
+    page = "<svg><b>breaks out of svg</b></svg><p>z</p>"  # <b> ends foreign content
+    assert sanitize_html(page) == "<p>z</p>"
+    assert (
+        sanitize_html(page, normalize=html5lib_normalize)
+        == "<b>breaks out of svg</b><p>z</p>"
+    )
+
+
+def test_html5lib_normalize_survives_deep_nesting_and_has_its_own_size_limit():
+    pytest.importorskip("html5lib")
+    from contaix.htmlmd import html5lib_normalize
+
+    out = sanitize_html("<div>" * 5000 + "deep", normalize=html5lib_normalize)
+    assert out.count("<div>") == 100 and "deep" in out  # max_depth still unwraps
+    with pytest.raises(ValueError, match="limit"):
+        html5lib_normalize("x" * 50, max_chars=10)
+
+
+@pytest.mark.parametrize(
+    "page, expected",
+    [
+        ("<plaintext><a href=x>x</a><p>y", "&lt;a href=x&gt;x&lt;/a&gt;&lt;p&gt;y"),
+        ("<xmp><i>q</i></xmp>z", "&lt;i&gt;q&lt;/i&gt;z"),
+    ],
+)
+def test_html5lib_normalize_turns_raw_text_elements_into_plain_text(page, expected):
+    pytest.importorskip("html5lib")
+    from contaix.htmlmd import html5lib_normalize
+
+    assert sanitize_html(page, normalize=html5lib_normalize) == expected
+
+
+def test_normalize_differs_from_the_plain_pass_where_claimed():
+    pytest.importorskip("html5lib")
+    from contaix.htmlmd import html5lib_normalize
+
+    plain_vs_norm = {
+        "<frameset><frame></frameset><p>q</p>": ("<p>q</p>", ""),
+        "<table><tr><td>c": (
+            "<table><tr><td>c</td></tr></table>",
+            "<table><tbody><tr><td>c</td></tr></tbody></table>",
+        ),
+    }
+    for page, (plain, norm) in plain_vs_norm.items():
+        assert sanitize_html(page) == plain
+        assert sanitize_html(page, normalize=html5lib_normalize) == norm
