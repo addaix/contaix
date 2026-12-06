@@ -271,7 +271,8 @@ collections — into clean markdown contexts for AI agents to consume.</p>
 <a class="reference external" href="https://cli.github.com/manual/gh_skill"><code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">skill</span></code></a> (don’t have it?
 <a class="reference external" href="https://cli.github.com/">install gh</a>):</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>gh<span class="w"> </span>skill<span class="w"> </span>install<span class="w"> </span>thorwhalen/contaix<span class="w"> </span>contaix-acquire-docs<span class="w"> </span>--agent<span class="w"> </span>claude-code
-gh<span class="w"> </span>skill<span class="w"> </span>install<span class="w"> </span>thorwhalen/contaix<span class="w"> </span>contaix-docs-to-markdown
+gh<span class="w"> </span>skill<span class="w"> </span>install<span class="w"> </span>thorwhalen/contaix<span class="w"> </span>contaix-site-to-markdown
+gh<span class="w"> </span>skill<span class="w"> </span>install<span class="w"> </span>thorwhalen/contaix<span class="w"> </span>contaix-files-to-markdown
 gh<span class="w"> </span>skill<span class="w"> </span>install<span class="w"> </span>thorwhalen/contaix<span class="w"> </span>contaix-web-aggregate
 </pre></div>
 </div>
@@ -286,16 +287,19 @@ gh<span class="w"> </span>skill<span class="w"> </span>install<span class="w"> <
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">contaix-acquire-docs</span></code></p></td>
 <td><p>acquiring a tool’s docs (plus OpenAPI/MCP/GraphQL specs) as one agent-ready markdown bundle, cheapest source first</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">contaix-docs-to-markdown</span></code></p></td>
-<td><p>converting a documentation website into a single clean markdown file</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">contaix-site-to-markdown</span></code></p></td>
+<td><p>converting a documentation website (a URL) into a single clean markdown file</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">contaix-web-aggregate</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">contaix-files-to-markdown</span></code></p></td>
+<td><p>extracting text from PDF, PPTX, DOCX, XLSX, HTML and notebook files (or a folder of them) with <code class="docutils literal notranslate"><span class="pre">bytes_to_markdown</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">contaix-web-aggregate</span></code></p></td>
 <td><p>aggregating arbitrary (non-docs) web pages into structured markdown, with manual control</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>The last two were named <code class="docutils literal notranslate"><span class="pre">contaix_docs_to_markdown</span></code> and <code class="docutils literal notranslate"><span class="pre">contaix_web_aggregate</span></code> until 2026-11: skill names must be lowercase and hyphenated. A copy installed under an old name keeps working; reinstall it under the new name to get updates.</p>
+<p><code class="docutils literal notranslate"><span class="pre">contaix-site-to-markdown</span></code> was <code class="docutils literal notranslate"><span class="pre">contaix-docs-to-markdown</span></code> (and, until 2026-11, <code class="docutils literal notranslate"><span class="pre">contaix_docs_to_markdown</span></code>), renamed because “docs” read as “documents” to an agent asked about files; <code class="docutils literal notranslate"><span class="pre">contaix-web-aggregate</span></code> was <code class="docutils literal notranslate"><span class="pre">contaix_web_aggregate</span></code>: skill names must be lowercase and hyphenated. A copy installed under an old name keeps working; reinstall it under the new name to get updates.</p>
 </section>
 <section id="quick-start">
 <h2>Quick Start<a class="headerlink" href="#quick-start" title="Link to this heading">¶</a></h2>
@@ -447,7 +451,7 @@ format conversion</p></li>
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-01 13:02 UTC from <a href="https://github.com/addaix/contaix/commit/e0e79dc4ae671062013e8d3d5d29a4c44c2af521">e0e79dc</a> (main) · contaix 0.0.38 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 00:10 UTC from <a href="https://github.com/addaix/contaix/commit/91886f208194020385d581a5741bd024219e2b25">91886f2</a> (main) · contaix 0.0.39 · <a href="about-this-build.html">about this build</a></p>
         </article>
       </div>
       <footer>
@@ -514,7 +518,7 @@ format conversion</p></li>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=926c8d10"></script>
+</div><script src="_static/documentation_options.js?v=3b2cf976"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

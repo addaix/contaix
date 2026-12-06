@@ -1,4 +1,4 @@
-> built 2026-12-01 13:02 UTC from e0e79dc (main) · contaix 0.0.38. Details: build_info.json
+> built 2026-12-06 00:10 UTC from 91886f2 (main) · contaix 0.0.39. Details: build_info.json
 
 # index.html.md
 
@@ -23,17 +23,19 @@ This package ships agent skills you can install into any agent host with
 
 ```bash
 gh skill install thorwhalen/contaix contaix-acquire-docs --agent claude-code
-gh skill install thorwhalen/contaix contaix-docs-to-markdown
+gh skill install thorwhalen/contaix contaix-site-to-markdown
+gh skill install thorwhalen/contaix contaix-files-to-markdown
 gh skill install thorwhalen/contaix contaix-web-aggregate
 ```
 
-| Skill                      | Use it when…                                                                                                       |
-|----------------------------|--------------------------------------------------------------------------------------------------------------------|
-| `contaix-acquire-docs`     | acquiring a tool’s docs (plus OpenAPI/MCP/GraphQL specs) as one agent-ready markdown bundle, cheapest source first |
-| `contaix-docs-to-markdown` | converting a documentation website into a single clean markdown file                                               |
-| `contaix-web-aggregate`    | aggregating arbitrary (non-docs) web pages into structured markdown, with manual control                           |
+| Skill                       | Use it when…                                                                                                       |
+|-----------------------------|--------------------------------------------------------------------------------------------------------------------|
+| `contaix-acquire-docs`      | acquiring a tool’s docs (plus OpenAPI/MCP/GraphQL specs) as one agent-ready markdown bundle, cheapest source first |
+| `contaix-site-to-markdown`  | converting a documentation website (a URL) into a single clean markdown file                                       |
+| `contaix-files-to-markdown` | extracting text from PDF, PPTX, DOCX, XLSX, HTML and notebook files (or a folder of them) with `bytes_to_markdown` |
+| `contaix-web-aggregate`     | aggregating arbitrary (non-docs) web pages into structured markdown, with manual control                           |
 
-The last two were named `contaix_docs_to_markdown` and `contaix_web_aggregate` until 2026-11: skill names must be lowercase and hyphenated. A copy installed under an old name keeps working; reinstall it under the new name to get updates.
+`contaix-site-to-markdown` was `contaix-docs-to-markdown` (and, until 2026-11, `contaix_docs_to_markdown`), renamed because “docs” read as “documents” to an agent asked about files; `contaix-web-aggregate` was `contaix_web_aggregate`: skill names must be lowercase and hyphenated. A copy installed under an old name keeps working; reinstall it under the new name to get updates.
 
 ## Quick Start
 
@@ -1415,16 +1417,18 @@ Convert a URL to a filesystem-safe cache key.
 
 # About this build
 
-This documentation was built on **2026-12-01 13:02 UTC** from commit <a href="https://github.com/addaix/contaix/commit/e0e79dc4ae671062013e8d3d5d29a4c44c2af521"><code>e0e79dc</code></a> on branch <code>main</code>, for **contaix 0.0.38** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 00:10 UTC** from commit <a href="https://github.com/addaix/contaix/commit/91886f208194020385d581a5741bd024219e2b25"><code>91886f2</code></a> on branch <code>main</code>, for **contaix 0.0.39** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.39) is behind the latest release on PyPI (0.0.40): `pip install contaix` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/contaix/commit/e0e79dc4ae671062013e8d3d5d29a4c44c2af521"><code>e0e79dc4ae671062013e8d3d5d29a4c44c2af521</code></a> |
+| Commit              | <a href="https://github.com/addaix/contaix/commit/91886f208194020385d581a5741bd024219e2b25"><code>91886f208194020385d581a5741bd024219e2b25</code></a> |
 | Branch              | <code>main</code>                                                                                                                                     |
 | Tags at this commit | none                                                                                                                                                  |
 | Working tree        | clean                                                                                                                                                 |
@@ -1435,15 +1439,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/contaix</code>                                                                |
-| Run          | <a href="https://github.com/addaix/contaix/actions/runs/46651520663">46651520663</a>       |
+| Run          | <a href="https://github.com/addaix/contaix/actions/runs/47586035632">47586035632</a>       |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>e0e79dc4ae671062013e8d3d5d29a4c44c2af521</code> (in the history of the built commit) |
+| Event commit | <code>91886f208194020385d581a5741bd024219e2b25</code> (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.25  |
+| epythet  | 0.2.26  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -1462,14 +1466,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.38/">0.0.38</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/contaix/0.0.40/">0.0.40</a>, newer than the documented version (0.0.39).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout e0e79dc4ae671062013e8d3d5d29a4c44c2af521
-pip install "epythet==0.2.25"
+git checkout 91886f208194020385d581a5741bd024219e2b25
+pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 
@@ -1492,7 +1496,7 @@ Skills are folders holding a `SKILL.md` (the [Agent Skills](https://agentskills.
 
 ### `contaix-acquire-docs`
 
-Acquire a tool’s documentation as a single agent-ready markdown bundle, plus any machine-readable specs (OpenAPI, MCP, AsyncAPI, GraphQL). Use whenever the user provides one or more URLs (or a tool/product name) and wants the docs / manual / API reference as a context bundle for an AI agent. Triggers on “acquire the docs”, “get me the docs”, “bundle this manual”, “make a context for tool X”, “download the API reference”, “give me everything as one md”, “fetch the OpenAPI spec”, “grab the MCP spec”, or any URL pointing at a documentation / developer / API / manual site. Tries cheapest paths first — GitHub source, llms.txt, raw-markdown variants of doc URLs — and only falls back to HTML scraping (via contaix-docs-to-markdown / contaix-web-aggregate) when nothing better is available.
+Acquire a tool’s documentation as a single agent-ready markdown bundle, plus any machine-readable specs (OpenAPI, MCP, AsyncAPI, GraphQL). Use whenever the user provides one or more URLs (or a tool/product name) and wants the docs / manual / API reference as a context bundle for an AI agent. Triggers on “acquire the docs”, “get me the docs”, “bundle this manual”, “make a context for tool X”, “download the API reference”, “give me everything as one md”, “fetch the OpenAPI spec”, “grab the MCP spec”, or any URL pointing at a documentation / developer / API / manual site. Tries cheapest paths first — GitHub source, llms.txt, raw-markdown variants of doc URLs — and only falls back to HTML scraping (via contaix-site-to-markdown / contaix-web-aggregate) when nothing better is available.
 
 ```bash
 gh skill install addaix/contaix contaix-acquire-docs --agent claude-code
@@ -1500,19 +1504,29 @@ gh skill install addaix/contaix contaix-acquire-docs --agent claude-code
 
 Source: [`skills/contaix-acquire-docs`](https://github.com/addaix/contaix/tree/HEAD/skills/contaix-acquire-docs).
 
-### `contaix-docs-to-markdown`
+### `contaix-files-to-markdown`
 
-Convert a documentation website into a single, clean markdown file. Use when the user provides a documentation URL and wants it as markdown, or says “get me the docs”, “download documentation”, “make a markdown of this site”, “aggregate these docs”, or gives a URL to a docs site. Also use for converting API reference sites, developer guides, product documentation, or knowledge bases.
+Extract the text of files as markdown with contaix.bytes_to_markdown. Use when asked to extract text from, read, summarise or convert PDF, PPTX, DOCX, XLSX, HTML or Jupyter notebook (ipynb) files, “read this deck”, “what does this PDF say”, “convert these documents to text/markdown”, or a folder of such files. Use this BEFORE reaching for pdftotext, python-pptx, python-docx, openpyxl or textutil. For a documentation WEB SITE (a URL) use contaix-site-to-markdown instead.
 
 ```bash
-gh skill install addaix/contaix contaix-docs-to-markdown --agent claude-code
+gh skill install addaix/contaix contaix-files-to-markdown --agent claude-code
 ```
 
-Source: [`skills/contaix-docs-to-markdown`](https://github.com/addaix/contaix/tree/HEAD/skills/contaix-docs-to-markdown).
+Source: [`skills/contaix-files-to-markdown`](https://github.com/addaix/contaix/tree/HEAD/skills/contaix-files-to-markdown).
+
+### `contaix-site-to-markdown`
+
+Convert a documentation WEB SITE (a URL) into a single, clean markdown file; for files on disk (PDF, PPTX, DOCX, XLSX, notebooks) use contaix-files-to-markdown instead. Use when the user provides a documentation URL and wants it as markdown, or says “get me the docs”, “download documentation”, “make a markdown of this site”, “aggregate these docs”, or gives a URL to a docs site. Also use for converting API reference sites, developer guides, product documentation, or knowledge bases.
+
+```bash
+gh skill install addaix/contaix contaix-site-to-markdown --agent claude-code
+```
+
+Source: [`skills/contaix-site-to-markdown`](https://github.com/addaix/contaix/tree/HEAD/skills/contaix-site-to-markdown).
 
 ### `contaix-web-aggregate`
 
-Aggregate web content from multiple pages into structured markdown. Use when the user wants to aggregate a non-documentation website (company info, product pages), when contaix-docs-to-markdown doesn’t work for a specific site, when the user wants manual control over which pages to include, or when dealing with JavaScript-rendered sites that need WebFetch.
+Aggregate web content from multiple pages into structured markdown. Use when the user wants to aggregate a non-documentation website (company info, product pages), when contaix-site-to-markdown doesn’t work for a specific site, when the user wants manual control over which pages to include, or when dealing with JavaScript-rendered sites that need WebFetch.
 
 ```bash
 gh skill install addaix/contaix contaix-web-aggregate --agent claude-code
