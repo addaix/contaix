@@ -18,7 +18,7 @@ from __future__ import annotations
 import html
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
@@ -28,7 +28,12 @@ from scraped.html_markdown import (
     narrow_text_escape,
 )
 
-__all__ = ["html_to_clean_markdown", "sanitize_html", "html5lib_normalize"]
+__all__ = [
+    "html_to_clean_markdown",
+    "sanitize_html",
+    "html5lib_normalize",
+    "hidden_classes_from_css",
+]
 
 #: nesting depth beyond which tags are unwrapped (their content stays)
 DFLT_MAX_DEPTH = 100
@@ -95,14 +100,65 @@ def _visible(text: str) -> str:
     return _INVISIBLE.sub("", text)
 
 
-def _is_hidden(attrs) -> bool:
-    """Whether the attributes say a browser does not show the element (``hidden``, ``aria-hidden``, an inline style)."""
+def _is_hidden(attrs, hidden_classes: Collection[str] = ()) -> bool:
+    """Whether the attributes say a browser does not show the element.
+
+    ``hidden``, ``aria-hidden``, an inline style, or (``hidden_classes``) a class the caller knows a
+    stylesheet hides (:func:`hidden_classes_from_css`).
+    """
     found = {k: (v or "") for k, v in attrs}
     return (
         "hidden" in found
         or found.get("aria-hidden", "").strip().lower() == "true"
         or bool(_HIDING_STYLE.search(found.get("style", "")))
+        or (
+            bool(hidden_classes)
+            and not set(found.get("class", "").split()).isdisjoint(hidden_classes)
+        )
     )
+
+
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+#: one simple class selector: ``.name`` or ``tag.name`` (no combinator, pseudo-class, attribute or id)
+_SIMPLE_CLASS_SELECTOR = re.compile(r"^(?:[a-zA-Z][\w-]*)?\.(-?[_a-zA-Z][\w-]*)$")
+
+
+def hidden_classes_from_css(css: str) -> frozenset[str]:
+    """The class names a stylesheet hides outright, for ``sanitize_html(hidden_classes=...)``.
+
+    A class-based ``display: none`` cannot be seen from the element, only from the page's css, which
+    :func:`sanitize_html` drops. This reads that css (a ``<style>`` body the caller extracted, or a
+    fetched sheet) and returns the classes of its top-level rules that hide with the same declarations
+    an inline style is judged by. Only a selector that is one class (``.promo``, ``div.promo``) counts: a
+    descendant, pseudo-class or attribute selector does not hide every element of the class, and rules
+    inside an at-rule (``@media print``) say nothing about the screen. Regex over text, no css parser.
+
+    >>> sorted(hidden_classes_from_css(".sr, div.promo {display:none} .keep {color:red} p .x {display:none}"))
+    ['promo', 'sr']
+    >>> hidden_classes_from_css("@media print { .only-print { display: none } }")
+    frozenset()
+    """
+    text = _CSS_COMMENT.sub("", css)
+    found: set[str] = set()
+    depth, start, body_at, prelude = 0, 0, 0, ""
+    for i, ch in enumerate(text):
+        if ch == "{":
+            if depth == 0:
+                prelude, body_at = text[start:i].strip(), i + 1
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            if depth == 0:
+                body = text[body_at:i]
+                start = i + 1
+                if prelude.startswith("@") or not _HIDING_STYLE.search(body):
+                    continue
+                for selector in prelude.split(","):
+                    if m := _SIMPLE_CLASS_SELECTOR.match(selector.strip()):
+                        found.add(m.group(1))
+        elif ch == ";" and depth == 0:
+            start = i + 1  # an at-rule without a block (@import ...) ends here
+    return frozenset(found)
 
 
 def _plain(value: str) -> str:
@@ -221,6 +277,7 @@ def sanitize_html(
     max_chars: int | None = DFLT_MAX_CHARS,
     max_attrs: int | None = DFLT_MAX_ATTRS,
     normalize: Callable[[str], str] | None = None,
+    hidden_classes: Collection[str] = (),
 ) -> str:
     """The content of an html page as a safe fragment: structure and words, nothing live.
 
@@ -237,6 +294,10 @@ def sanitize_html(
     :func:`html5lib_normalize` to have a browser-grade tokenizer read the page before the
     allow-list does, which closes the differences between the stdlib tokenizer and a
     browser's (needs the optional ``html5lib``).
+
+    ``hidden_classes`` (default none) names classes a stylesheet hides: an element carrying one is
+    dropped with its content, as one with an inline ``display:none`` is. The html alone cannot say,
+    so the caller supplies them, e.g. ``hidden_classes_from_css(css)`` over the page's own style.
 
     Only :data:`ALLOWED_TAGS` survive, with a few plain attributes (:data:`KEEP_ATTRS`):
     no script, style, frame, form, event handler, ``class`` or ``id``. A link keeps only an
@@ -319,7 +380,7 @@ def sanitize_html(
                 if tag == skip[-1]:
                     skip.append(tag)
                 return
-            if tag in DROPPED_TAGS or _is_hidden(attrs):
+            if tag in DROPPED_TAGS or _is_hidden(attrs, hidden_classes):
                 if tag not in VOID_TAGS:
                     skip.append(tag)
                 return
@@ -608,6 +669,7 @@ def html_to_clean_markdown(
     include_links: bool = True,
     sanitize: bool = False,
     normalize: Callable[[str], str] | None = None,
+    hidden_classes: Collection[str] = (),
     **markdownify_options,
 ) -> str:
     """Convert HTML to clean markdown (via ``markdownify``, MIT-licensed).
@@ -639,6 +701,9 @@ def html_to_clean_markdown(
     normalize : callable, optional
         With ``sanitize=True``: ``html -> html`` run before the allow-list, e.g.
         :func:`html5lib_normalize` (a browser-grade tokenizer; needs ``html5lib``).
+    hidden_classes : collection of str, optional
+        With ``sanitize=True``: classes a stylesheet hides, dropped like an inline
+        ``display:none`` (see :func:`hidden_classes_from_css`).
     **markdownify_options
         Options for ``markdownify.MarkdownConverter``, overriding
         :data:`HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise ``TypeError``
@@ -661,7 +726,7 @@ def html_to_clean_markdown(
             "Pass body_width=0 (the default)."
         )
     if sanitize:
-        html = sanitize_html(html, normalize=normalize)
+        html = sanitize_html(html, normalize=normalize, hidden_classes=hidden_classes)
         # Text nodes are decoded to plain text by the converter: escape their markdown and
         # html syntax so entity-escaped tags and ``[x](javascript:..)`` stay literal text.
         # Whoever passes escape_misc or their own text_escape owns the escaping.
