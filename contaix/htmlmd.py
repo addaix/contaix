@@ -88,6 +88,43 @@ _HIDING_VALUES = {
     "opacity": re.compile(r"0(?:\.0+)?%?"),
 }
 _IMPORTANT = re.compile(r"\s*!\s*important\s*$", re.IGNORECASE)
+_CSS_WIDE = r"inherit|initial|unset|revert|revert-layer"
+_CSS_FUNCTION = r"(?:var|calc|clamp|min|max|env|attr)\(.*\)"
+_LENGTH = r"[+-]?(?:[0-9]*\.)?[0-9]+(?:e[+-]?[0-9]+)?(?:[a-z]+|%)?"
+_DISPLAY_WORDS = frozenset(
+    "none contents block inline run-in flow flow-root table flex grid ruby list-item inline-block "
+    "inline-table inline-flex inline-grid table-row-group table-header-group table-footer-group "
+    "table-row table-cell table-column-group table-column table-caption ruby-base ruby-text "
+    "ruby-base-container ruby-text-container -webkit-box -webkit-inline-box -moz-box".split()
+)
+#: what a browser accepts for each property: a value it does not accept is dropped, so it
+#: never overrides an earlier one (``display:none;display:blockx`` hides)
+_VALID_VALUES = {
+    "display": lambda v: bool(re.fullmatch(rf"{_CSS_WIDE}|{_CSS_FUNCTION}", v))
+    or (0 < len(v.split()) <= 3 and set(v.split()) <= _DISPLAY_WORDS),
+    "visibility": lambda v: bool(re.fullmatch(rf"visible|hidden|collapse|{_CSS_WIDE}|{_CSS_FUNCTION}", v)),
+    "font-size": lambda v: bool(re.fullmatch(
+        rf"{_LENGTH}|(?:xx?x?-)?(?:small|large)|medium|smaller|larger|math|{_CSS_WIDE}|{_CSS_FUNCTION}", v)),
+    "opacity": lambda v: bool(re.fullmatch(rf"{_LENGTH}|{_CSS_WIDE}|{_CSS_FUNCTION}", v)),
+}
+
+
+def _declarations(text: str) -> list[str]:
+    """``text`` split at the ``;`` that end declarations, not those inside a string or parentheses."""
+    out, start, quote, depth = [], 0, "", 0
+    for i, ch in enumerate(text):
+        if quote:
+            quote = "" if ch == quote and text[i - 1] != "\\" else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")" and depth:
+            depth -= 1
+        elif ch == ";" and not depth:
+            out.append(text[start:i])
+            start = i + 1
+    return [*out, text[start:]]
 
 
 def _hides(declarations: str) -> bool:
@@ -97,18 +134,21 @@ def _hides(declarations: str) -> bool:
     last one, unless an earlier one is ``!important``), and only values a browser applies.
 
     >>> [_hides(d) for d in ("display:none", "--display:none", "display:none;display:block",
-    ...                      "display:none !important;display:block", "opacity:0 !important")]
-    [True, False, False, True, True]
+    ...                      "display:none !important;display:block", "opacity:0 !important",
+    ...                      "display:none;display:blockx", 'display:none;font-family:"a;display:block"')]
+    [True, False, False, True, True, True, True]
     """
     winning: dict[str, tuple[bool, str]] = {}
-    for declaration in declarations.split(";"):
+    for declaration in _declarations(declarations):
         prop, colon, value = declaration.partition(":")
         if not colon:
             continue
         prop = prop.strip().lower()
         important = bool(_IMPORTANT.search(value))
         value = _IMPORTANT.sub("", value).strip().lower()
-        if prop in _HIDING_VALUES and (important or not winning.get(prop, (False,))[0]):
+        if prop not in _HIDING_VALUES or not _VALID_VALUES[prop](value):
+            continue  # a value the browser drops never wins
+        if important or not winning.get(prop, (False,))[0]:
             winning[prop] = (important, value)
     return any(
         _HIDING_VALUES[prop].fullmatch(value) for prop, (_, value) in winning.items()
@@ -182,12 +222,16 @@ def hidden_classes_from_css(css: str) -> frozenset[str]:
     fetched sheet) and returns the classes of its top-level rules that hide with the same declarations
     an inline style is judged by. Only a selector that is one class (``.promo``, ``div.promo``) counts: a
     descendant, pseudo-class or attribute selector does not hide every element of the class, and rules
-    inside an at-rule (``@media print``) say nothing about the screen. Regex over text, no css parser.
+    inside a top-level at-rule (``@media print``) are not read. Nested rules count as rules of their own
+    (``.w { .promo {...} }``, ``.promo { & {...} }``, ``.promo { @media all {...} }``): a class hidden
+    somewhere is treated as hidden, the safe side for text an agent will read. Regex over text, no css parser.
 
     >>> sorted(hidden_classes_from_css(".sr, div.promo {display:none} .keep {color:red} p .x {display:none}"))
     ['promo', 'sr']
     >>> hidden_classes_from_css("@media print { .only-print { display: none } }")
     frozenset()
+    >>> sorted(hidden_classes_from_css(".w { .a { display:none } } .b { &{display:none} } .c { @media all { display:none } }"))
+    ['a', 'b', 'c']
     """
 
     # a "/*" or a brace inside a string is text: strings are emptied before rules are read
@@ -200,8 +244,29 @@ def hidden_classes_from_css(css: str) -> frozenset[str]:
 
     text = _CSS_INERT.sub(blank, css)
     found: set[str] = set()
-    depth, start, prelude, nest = 0, 0, "", 0
-    own: list[str] = []  # the rule's own declarations, nested rules left out
+    # One frame per open block: its prelude, the selector its declarations apply to (None for
+    # what says nothing about the screen), and its own declarations. A nested rule (``.a{ .b{} }``,
+    # ``&{}``) is a rule of its own; ``@media screen``/``all``, ``@supports`` and ``@layer`` pass the
+    # selector around them through when nested in a rule; a top-level at-rule, or any other, is not read.
+    frames: list[tuple[str | None, list[str]]] = []
+    start, nest = 0, 0
+
+    def applies_to(prelude: str) -> str | None:
+        outer = frames[-1][0] if frames else ""
+        if frames and outer is None:
+            return None
+        if prelude.startswith("@"):
+            if not frames:  # a top-level at-rule's rules are not read (as before nesting)
+                return None
+            name, _, query = prelude[1:].partition(" ")
+            name = name.lower()
+            if name == "media":
+                return outer if _for_screen({"media": query}) else None
+            return outer if name in ("supports", "layer", "container", "scope") else None
+        if "&" in prelude:
+            return prelude.replace("&", outer.split(",")[0].strip() if outer else "")
+        return prelude
+
     for i, ch in enumerate(text):
         if ch in "([":  # a brace inside brackets or parentheses is not a block
             nest += 1
@@ -210,24 +275,23 @@ def hidden_classes_from_css(css: str) -> frozenset[str]:
         elif nest:
             pass
         elif ch == "{":
-            if depth == 0:
-                prelude, own = text[start:i].strip(), []
-            depth += 1
-            continue
-        elif ch == "}" and depth:
-            depth -= 1
-            if depth == 0:
-                start, nest = i + 1, 0
-                if prelude.startswith("@") or not _hides("".join(own)):
-                    continue
-                for selector in prelude.split(","):
-                    if m := _SIMPLE_CLASS_SELECTOR.match(selector.strip()):
-                        found.add(m.group(1))
-            continue
-        elif ch == ";" and depth == 0 and text[start:i].lstrip().startswith("@"):
-            start = i + 1  # an at-rule without a block (@import ...) ends here
-        if depth == 1:
-            own.append(ch)
+            frames.append((applies_to(text[start:i].strip()), []))
+            start = i + 1
+        elif ch == "}" and frames:
+            selector, own = frames.pop()
+            own.append(text[start:i])
+            start = i + 1
+            if not selector or not _hides(";".join(own)):
+                continue
+            for one in selector.split(","):
+                if m := _SIMPLE_CLASS_SELECTOR.match(one.strip()):
+                    found.add(m.group(1))
+        elif ch == ";":
+            if frames:  # a declaration ends here
+                frames[-1][1].append(text[start:i])
+                start = i + 1
+            elif text[start:i].lstrip().startswith("@"):
+                start = i + 1  # an at-rule without a block (@import ...) ends here; elsewhere a top-level ; is prelude
     return frozenset(found)
 
 
@@ -376,10 +440,16 @@ def hidden_classes_from_html(
     collector.feed(page)
     collector.close()
     collector.flush()  # a <style> left open runs to the end of the page
-    sheets += (
-        sheet[:max_chars] if max_chars else sheet
-        for sheet in filter(None, map(load_stylesheet, hrefs))
-    )
+    for href, sheet in zip(hrefs, map(load_stylesheet, hrefs)):
+        if not sheet:
+            continue
+        # refused, not cut: a rule past the cut could hide text the reader would then be shown
+        if max_chars is not None and len(sheet) > max_chars:
+            raise ValueError(
+                f"the stylesheet {href!r} is {len(sheet):,} characters, over the limit of "
+                f"{max_chars:,} (max_chars=None lifts it): its rules cannot all be read"
+            )
+        sheets.append(sheet)
     # each sheet on its own: a brace or comment left open in one cannot swallow the next
     return frozenset().union(*map(hidden_classes_from_css, sheets))
 
