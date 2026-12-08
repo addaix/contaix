@@ -714,3 +714,74 @@ def test_the_css_of_the_page_hides_through_the_markdown_wrapper():
         hidden_classes=hidden_classes_from_css(".promo { display:none }"),
     )
     assert md == "hi"
+
+
+def test_hidden_classes_from_html_reads_the_screen_styles_of_the_page():
+    from contaix.htmlmd import hidden_classes_from_html
+
+    page = (
+        "<head><style>.a{display:none}</style>"
+        '<style media="print">.print{display:none}</style>'
+        '<style media="print, screen">.both{display:none}</style>'
+        '<style type="text/less">.less{display:none}</style>'
+        "<template><style>.inert{display:none}</style></template>"
+        "<!-- <style>.commented{display:none}</style> --></head>"
+        "<body><style>.b{visibility:hidden}</style><style>.open{display:none}"
+    )
+    assert sorted(hidden_classes_from_html(page)) == ["a", "b", "both", "open"]
+
+
+def test_linked_stylesheets_are_only_read_through_the_loader():
+    from contaix.htmlmd import hidden_classes_from_html
+
+    page = (
+        '<link rel="stylesheet" href="x.css"><link rel="icon" href="i.png">'
+        '<link rel="alternate stylesheet" href="alt.css">'
+        '<link rel="stylesheet" href="p.css" media="print">'
+        '<link rel="stylesheet" href="y.css">'
+    )
+    assert hidden_classes_from_html(page) == frozenset()
+    asked = []
+
+    def load(href):
+        asked.append(href)
+        return {"x.css": ".x{display:none} /*", "y.css": ".y{display:none}"}.get(href)
+
+    assert sorted(hidden_classes_from_html(page, load_stylesheet=load)) == ["x", "y"]
+    assert asked == ["x.css", "y.css"]
+    asked.clear()
+    hidden_classes_from_html(page, load_stylesheet=load, max_stylesheets=1)
+    assert asked == ["x.css"]
+
+
+def test_hidden_classes_may_be_a_function_of_the_page():
+    from contaix.htmlmd import hidden_classes_from_html
+
+    page = "<style>.sr{display:none}</style><p>seen</p><p class='sr'>unseen</p>"
+    assert "unseen" in sanitize_html(page)  # off unless asked for
+    assert sanitize_html(page, hidden_classes=hidden_classes_from_html) == "<p>seen</p>"
+    assert (
+        html_to_clean_markdown(
+            page, sanitize=True, hidden_classes=hidden_classes_from_html
+        )
+        == "seen"
+    )
+
+
+def test_a_css_string_is_not_read_as_a_comment_or_a_brace():
+    from contaix.htmlmd import hidden_classes_from_css as hc
+
+    css = '.q{content:"/*"} .x{display:none} .q{content:"*/"} .b{content:"{"} .y{display:none}'
+    assert sorted(hc(css)) == ["x", "y"]
+    assert hc("/* never closed .x{display:none}") == frozenset()
+
+
+def test_discovery_keeps_the_size_and_attribute_limits():
+    from contaix.htmlmd import hidden_classes_from_html
+
+    with pytest.raises(ValueError):
+        hidden_classes_from_html("x" * 11, max_chars=10)
+    with pytest.raises(ValueError):
+        hidden_classes_from_html("<p " + " ".join("a" * 5) + ">", max_attrs=3)
+    # a scan over many unclosed quotes stays linear
+    hidden_classes_from_html("<style>" + '\\"' * 200_000 + '"' * 200_000)
