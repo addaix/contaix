@@ -33,6 +33,7 @@ __all__ = [
     "sanitize_html",
     "html5lib_normalize",
     "hidden_classes_from_css",
+    "hidden_classes_from_html",
 ]
 
 #: nesting depth beyond which tags are unwrapped (their content stays)
@@ -43,6 +44,8 @@ DFLT_MAX_SPAN = 100
 DFLT_MAX_ATTRS = 1000
 #: longest html (in characters) :func:`sanitize_html` takes by default: about 20 MB
 DFLT_MAX_CHARS = 20_000_000
+#: most linked stylesheets :func:`hidden_classes_from_html` asks its loader for
+DFLT_MAX_STYLESHEETS = 32
 
 ALLOWED_TAGS = frozenset(
     "a abbr article aside b blockquote br caption cite code dd del details div dl dt em "
@@ -100,13 +103,21 @@ def _visible(text: str) -> str:
     return _INVISIBLE.sub("", text)
 
 
+def _first_attrs(attrs) -> dict:
+    """The attributes of a tag as a browser reads them: of a repeated name, the first."""
+    found: dict = {}
+    for key, value in attrs:
+        found.setdefault(key, value)
+    return found
+
+
 def _is_hidden(attrs, hidden_classes: Collection[str] = ()) -> bool:
     """Whether the attributes say a browser does not show the element.
 
     ``hidden``, ``aria-hidden``, an inline style, or (``hidden_classes``) a class the caller knows a
     stylesheet hides (:func:`hidden_classes_from_css`).
     """
-    found = {k: (v or "") for k, v in attrs}
+    found = {k: (v or "") for k, v in _first_attrs(attrs).items()}
     return (
         "hidden" in found
         or found.get("aria-hidden", "").strip().lower() == "true"
@@ -118,7 +129,14 @@ def _is_hidden(attrs, hidden_classes: Collection[str] = ()) -> bool:
     )
 
 
-_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+#: what must not be read as css syntax: an escape (kept as it is), a string, an unquoted url, a
+#: comment, and the ``<!--`` ``-->`` css ignores. A string or comment left open runs to the end of its
+#: line / of the sheet, which also keeps the scan linear.
+_CSS_INERT = re.compile(
+    r"""(?P<escape>\\.)|(?P<string>"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)"""
+    r"""|(?P<url>url\(\s*(?!["'\s])[^)]*\)?)|/\*.*?(?:\*/|\Z)|<!--|-->""",
+    re.DOTALL | re.IGNORECASE,
+)
 #: one simple class selector: ``.name`` or ``tag.name`` (no combinator, pseudo-class, attribute or id)
 _SIMPLE_CLASS_SELECTOR = re.compile(r"^(?:[a-zA-Z][\w-]*)?\.(-?[_a-zA-Z][\w-]*)$")
 
@@ -138,7 +156,16 @@ def hidden_classes_from_css(css: str) -> frozenset[str]:
     >>> hidden_classes_from_css("@media print { .only-print { display: none } }")
     frozenset()
     """
-    text = _CSS_COMMENT.sub("", css)
+
+    # a "/*" or a brace inside a string is text: strings are emptied before rules are read
+    def blank(found):
+        if found["escape"]:
+            return found["escape"]
+        if found["string"] is not None:
+            return '""'
+        return "url()" if found["url"] else " "
+
+    text = _CSS_INERT.sub(blank, css)
     found: set[str] = set()
     depth, start, body_at, prelude = 0, 0, 0, ""
     for i, ch in enumerate(text):
@@ -159,6 +186,152 @@ def hidden_classes_from_css(css: str) -> frozenset[str]:
         elif ch == ";" and depth == 0:
             start = i + 1  # an at-rule without a block (@import ...) ends here
     return frozenset(found)
+
+
+def _refuse_attr_flood(raw: str, i: int, name_at: int, max_attrs: int | None) -> None:
+    """Count the attributes of the tag at ``i`` with the stdlib parser's own patterns,
+    stopping at the limit, *before* the parser builds them: its memory (and its regex's)
+    grows with a tag's attributes, so the limit cannot wait for ``handle_starttag``.
+    Called only for real tags (no comment, script or style content), and the patterns end
+    where the parser ends the tag."""
+    if max_attrs is None or _TAGFIND is None:
+        return
+    near = raw[i : i + 2 * max_attrs + 2]  # a tag this short cannot have too many
+    end = near.find(">")
+    if end >= 0 and '"' not in near[:end] and "'" not in near[:end]:
+        return
+    found = _TAGFIND.match(raw, name_at)
+    if not found:
+        return
+    k, n = found.end(), 0
+    while (attr := _ATTRFIND.match(raw, k)) and attr.end() > k:
+        n += 1
+        if n > max_attrs:
+            raise ValueError(
+                f"a <{found.group(1).lower()}> tag has more than "
+                f"{max_attrs:,} attributes (max_attrs=None lifts it)"
+            )
+        k = attr.end()
+
+
+class _CappedParser(HTMLParser):
+    """The stdlib parser, refusing a tag with more than ``max_attrs`` attributes."""
+
+    def __init__(self, *, max_attrs: int | None = DFLT_MAX_ATTRS):
+        super().__init__(convert_charrefs=True)
+        self.max_attrs = max_attrs
+
+    def parse_starttag(self, i):
+        _refuse_attr_flood(self.rawdata, i, i + 1, self.max_attrs)
+        return super().parse_starttag(i)
+
+    def parse_endtag(self, i):  # the parser tokenizes an end tag's attributes too
+        _refuse_attr_flood(self.rawdata, i, i + 2, self.max_attrs)
+        return super().parse_endtag(i)
+
+
+def _refuse_long(text: str, max_chars: int | None) -> None:
+    if max_chars is not None and len(text) > max_chars:
+        raise ValueError(
+            f"the html is {len(text):,} characters, over the limit of {max_chars:,} "
+            "(max_chars=None lifts it): untrusted html is not parsed past it"
+        )
+
+
+def _for_screen(attrs: dict) -> bool:
+    """Whether a ``<style>`` or ``<link>`` with these attributes applies to the screen as it loads."""
+    media = (attrs.get("media") or "").strip().lower()
+    kind = (attrs.get("type") or "").strip().lower()
+    return kind in ("", "text/css") and (
+        not media or any(m.strip() in ("all", "screen") for m in media.split(","))
+    )
+
+
+def hidden_classes_from_html(
+    page: str,
+    *,
+    load_stylesheet: Callable[[str], str | None] = lambda href: None,
+    max_stylesheets: int = DFLT_MAX_STYLESHEETS,
+    max_chars: int | None = DFLT_MAX_CHARS,
+    max_attrs: int | None = DFLT_MAX_ATTRS,
+) -> frozenset[str]:
+    """The classes a page's own css hides: pass it as ``sanitize_html(hidden_classes=...)``.
+
+    Reads the page's ``<style>`` bodies that apply to the screen (not ``media="print"``, nor
+    one inside ``<template>`` or ``<noscript>``) with :func:`hidden_classes_from_css`. Linked
+    stylesheets are **not fetched**: ``load_stylesheet(href)`` returns a sheet's text or
+    ``None`` (the default), and is the place for your own fetching policy (an untrusted page
+    chooses ``href``), asked at most ``max_stylesheets`` times.
+
+    This is best effort, not a browser: the cascade is not modelled, so a class counts as
+    hidden when *any* top-level single-class rule hides it, even if another rule shows it
+    again. A utility pair such as ``class="hidden md:block"`` is therefore dropped, although
+    a wide screen shows it. Rules inside an at-rule are not read, and css can hide text in
+    ways that no class list captures (positioning, colour, ids).
+
+    >>> page = "<style>.sr{display:none}</style><p>seen</p><p class='sr'>unseen</p>"
+    >>> sorted(hidden_classes_from_html(page))
+    ['sr']
+    >>> sanitize_html(page, hidden_classes=hidden_classes_from_html)
+    '<p>seen</p>'
+    """
+    _refuse_long(page, max_chars)
+    sheets: list[str] = []
+    hrefs: list[str] = []
+
+    class StyleCollector(_CappedParser):
+        templates = 0  # depth inside <template>
+        noscript = False  # a browser with scripts on reads its content as text
+        body: list[str] | None = None  # of the <style> being read
+
+        def handle_starttag(self, tag, attrs):
+            found = _first_attrs(attrs)
+            if self.noscript:
+                return
+            if tag == "noscript":
+                self.noscript = True
+            elif tag == "template":
+                self.templates += 1
+            elif self.templates:
+                return
+            elif tag == "style" and _for_screen(found):
+                self.body = []
+            elif tag == "link" and _for_screen(found) and "disabled" not in found:
+                rel = (found.get("rel") or "").lower().split()
+                href = found.get("href")
+                if "stylesheet" in rel and "alternate" not in rel and href:
+                    if href not in hrefs and len(hrefs) < max_stylesheets:
+                        hrefs.append(href)
+
+        def handle_startendtag(self, tag, attrs):
+            self.handle_starttag(tag, attrs)  # a browser ignores the slash of <style/>
+
+        def handle_endtag(self, tag):
+            if tag == "noscript":
+                self.noscript = False
+            elif self.noscript:
+                return
+            elif tag == "template" and self.templates:
+                self.templates -= 1
+            elif tag == "style":
+                self.flush()
+
+        def handle_data(self, data):
+            if self.body is not None:
+                self.body.append(data)
+
+        def flush(self):
+            if self.body is not None:
+                sheets.append("".join(self.body))
+                self.body = None
+
+    collector = StyleCollector(max_attrs=max_attrs)
+    collector.feed(page)
+    collector.close()
+    collector.flush()  # a <style> left open runs to the end of the page
+    sheets += filter(None, map(load_stylesheet, hrefs))
+    # each sheet on its own: a brace or comment left open in one cannot swallow the next
+    return frozenset().union(*map(hidden_classes_from_css, sheets))
 
 
 def _plain(value: str) -> str:
@@ -277,7 +450,7 @@ def sanitize_html(
     max_chars: int | None = DFLT_MAX_CHARS,
     max_attrs: int | None = DFLT_MAX_ATTRS,
     normalize: Callable[[str], str] | None = None,
-    hidden_classes: Collection[str] = (),
+    hidden_classes: Collection[str] | Callable[[str], Collection[str]] = (),
 ) -> str:
     """The content of an html page as a safe fragment: structure and words, nothing live.
 
@@ -297,7 +470,10 @@ def sanitize_html(
 
     ``hidden_classes`` (default none) names classes a stylesheet hides: an element carrying one is
     dropped with its content, as one with an inline ``display:none`` is. The html alone cannot say,
-    so the caller supplies them, e.g. ``hidden_classes_from_css(css)`` over the page's own style.
+    so the caller supplies them: a collection (e.g. ``hidden_classes_from_css(css)``), or a function
+    of the page that returns one, such as :func:`hidden_classes_from_html` (the page's own style).
+    The function is called with the page only: it keeps its own limits, so to lift ``max_chars`` or
+    ``max_attrs`` for both, pass ``functools.partial(hidden_classes_from_html, max_chars=None)``.
 
     Only :data:`ALLOWED_TAGS` survive, with a few plain attributes (:data:`KEEP_ATTRS`):
     no script, style, frame, form, event handler, ``class`` or ``id``. A link keeps only an
@@ -315,11 +491,9 @@ def sanitize_html(
     >>> sanitize_html('<img src="http://e/x.png" alt="a cat">')
     'a cat'
     """
-    if max_chars is not None and len(text) > max_chars:
-        raise ValueError(
-            f"the html is {len(text):,} characters, over the limit of {max_chars:,} "
-            "(max_chars=None lifts it): untrusted html is not parsed past it"
-        )
+    _refuse_long(text, max_chars)
+    if callable(hidden_classes):  # before ``normalize``: it reads the page as given
+        hidden_classes = hidden_classes(text)
     if normalize is not None:
         text = normalize(text)
     out: list[str] = []
@@ -329,43 +503,7 @@ def sanitize_html(
         int
     ] = []  # `<!--<script>` seen inside a dropped script: one end tag to ignore
 
-    class Cleaner(HTMLParser):
-        def _refuse_flood(self, i, name_at):
-            """Count the attributes of the tag at ``i`` with the parser's own patterns,
-            stopping at the limit, *before* the parser builds them: its memory (and its
-            regex's) grows with a tag's attributes, so the limit cannot wait for
-            ``handle_starttag``. Called only for real tags (no comment, script or style
-            content), and the patterns end where the parser ends the tag."""
-            if max_attrs is None or _TAGFIND is None:
-                return
-            raw = self.rawdata
-            near = raw[
-                i : i + 2 * max_attrs + 2
-            ]  # a tag this short cannot have too many
-            end = near.find(">")
-            if end >= 0 and '"' not in near[:end] and "'" not in near[:end]:
-                return
-            found = _TAGFIND.match(raw, name_at)
-            if not found:
-                return
-            k, n = found.end(), 0
-            while (attr := _ATTRFIND.match(raw, k)) and attr.end() > k:
-                n += 1
-                if n > max_attrs:
-                    raise ValueError(
-                        f"a <{found.group(1).lower()}> tag has more than "
-                        f"{max_attrs:,} attributes (max_attrs=None lifts it)"
-                    )
-                k = attr.end()
-
-        def parse_starttag(self, i):
-            self._refuse_flood(i, i + 1)
-            return super().parse_starttag(i)
-
-        def parse_endtag(self, i):  # the parser tokenizes an end tag's attributes too
-            self._refuse_flood(i, i + 2)
-            return super().parse_endtag(i)
-
+    class Cleaner(_CappedParser):
         def handle_starttag(self, tag, attrs):
             if max_attrs is not None and len(attrs) > max_attrs:  # the backstop
                 raise ValueError(
@@ -390,7 +528,7 @@ def sanitize_html(
                 tag in ("tr", "thead", "tbody", "tfoot") and "table" not in open_tags
             ):
                 return  # a stray cell or row: the parser would not build the table around it
-            kept = dict(attrs)
+            kept = _first_attrs(attrs)
             parts = [tag]
             for attr in KEEP_ATTRS.get(tag, ()):
                 value = kept.get(attr)
@@ -461,7 +599,7 @@ def sanitize_html(
             if tag in VOID_TAGS or tag in ("svg", "math"):
                 self.handle_endtag(tag)
 
-    cleaner = Cleaner(convert_charrefs=True)
+    cleaner = Cleaner(max_attrs=max_attrs)
     cleaner.feed(text)
     cleaner.close()
     while open_tags:
@@ -669,7 +807,7 @@ def html_to_clean_markdown(
     include_links: bool = True,
     sanitize: bool = False,
     normalize: Callable[[str], str] | None = None,
-    hidden_classes: Collection[str] = (),
+    hidden_classes: Collection[str] | Callable[[str], Collection[str]] = (),
     **markdownify_options,
 ) -> str:
     """Convert HTML to clean markdown (via ``markdownify``, MIT-licensed).
@@ -701,9 +839,9 @@ def html_to_clean_markdown(
     normalize : callable, optional
         With ``sanitize=True``: ``html -> html`` run before the allow-list, e.g.
         :func:`html5lib_normalize` (a browser-grade tokenizer; needs ``html5lib``).
-    hidden_classes : collection of str, optional
+    hidden_classes : collection of str or callable, optional
         With ``sanitize=True``: classes a stylesheet hides, dropped like an inline
-        ``display:none`` (see :func:`hidden_classes_from_css`).
+        ``display:none``; or ``page -> classes``, e.g. :func:`hidden_classes_from_html`.
     **markdownify_options
         Options for ``markdownify.MarkdownConverter``, overriding
         :data:`HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise ``TypeError``
