@@ -81,11 +81,40 @@ _UNSAFE_URL_CHARS = re.compile(r"[\x00-\x20\x7f<>\"`\\]")
 #: message). The zero-width joiner and non-joiner stay: some scripts need them.
 _INVISIBLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f­؜᠎​‎‏‪-‮⁠-⁤⁦-⁯﻿\U000e0000-\U000e007f]")
 #: elements a browser does not show whatever their tag
-_HIDING_STYLE = re.compile(
-    r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)"
-    r"|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)",
-    re.IGNORECASE,
-)
+_HIDING_VALUES = {
+    "display": re.compile(r"none"),
+    "visibility": re.compile(r"hidden"),
+    "font-size": re.compile(r"0(?:\.0+)?(?:px|pt|em|rem|%)?"),
+    "opacity": re.compile(r"0(?:\.0+)?%?"),
+}
+_IMPORTANT = re.compile(r"\s*!\s*important\s*$", re.IGNORECASE)
+
+
+def _hides(declarations: str) -> bool:
+    """Whether a declaration list (an inline style, a rule's own body) hides its element.
+
+    Whole property names only (not ``--display`` or ``xdisplay``), the value that wins (the
+    last one, unless an earlier one is ``!important``), and only values a browser applies.
+
+    >>> [_hides(d) for d in ("display:none", "--display:none", "display:none;display:block",
+    ...                      "display:none !important;display:block", "opacity:0 !important")]
+    [True, False, False, True, True]
+    """
+    winning: dict[str, tuple[bool, str]] = {}
+    for declaration in declarations.split(";"):
+        prop, colon, value = declaration.partition(":")
+        if not colon:
+            continue
+        prop = prop.strip().lower()
+        important = bool(_IMPORTANT.search(value))
+        value = _IMPORTANT.sub("", value).strip().lower()
+        if prop in _HIDING_VALUES and (important or not winning.get(prop, (False,))[0]):
+            winning[prop] = (important, value)
+    return any(
+        _HIDING_VALUES[prop].fullmatch(value) for prop, (_, value) in winning.items()
+    )
+#: elements whose content a browser reads as text (besides script and style, which the parser knows)
+_STYLE_INERT_TAGS = frozenset("xmp iframe noembed noframes textarea title plaintext".split())
 #: the tags that may stand in a ``<head>``: any other one ends it (a browser does the same)
 _HEAD_TAGS = frozenset("title meta link style script base noscript template".split())
 
@@ -121,7 +150,7 @@ def _is_hidden(attrs, hidden_classes: Collection[str] = ()) -> bool:
     return (
         "hidden" in found
         or found.get("aria-hidden", "").strip().lower() == "true"
-        or bool(_HIDING_STYLE.search(found.get("style", "")))
+        or _hides(found.get("style", ""))
         or (
             bool(hidden_classes)
             and not set(found.get("class", "").split()).isdisjoint(hidden_classes)
@@ -159,32 +188,42 @@ def hidden_classes_from_css(css: str) -> frozenset[str]:
 
     # a "/*" or a brace inside a string is text: strings are emptied before rules are read
     def blank(found):
-        if found["escape"]:
-            return found["escape"]
+        if found["escape"]:  # never syntax: a selector or value holding one is not read
+            return "\x01"
         if found["string"] is not None:
             return '""'
         return "url()" if found["url"] else " "
 
     text = _CSS_INERT.sub(blank, css)
     found: set[str] = set()
-    depth, start, body_at, prelude = 0, 0, 0, ""
+    depth, start, prelude, nest = 0, 0, "", 0
+    own: list[str] = []  # the rule's own declarations, nested rules left out
     for i, ch in enumerate(text):
-        if ch == "{":
+        if ch in "([":  # a brace inside brackets or parentheses is not a block
+            nest += 1
+        elif ch in ")]" and nest:
+            nest -= 1
+        elif nest:
+            pass
+        elif ch == "{":
             if depth == 0:
-                prelude, body_at = text[start:i].strip(), i + 1
+                prelude, own = text[start:i].strip(), []
             depth += 1
+            continue
         elif ch == "}" and depth:
             depth -= 1
             if depth == 0:
-                body = text[body_at:i]
-                start = i + 1
-                if prelude.startswith("@") or not _HIDING_STYLE.search(body):
+                start, nest = i + 1, 0
+                if prelude.startswith("@") or not _hides("".join(own)):
                     continue
                 for selector in prelude.split(","):
                     if m := _SIMPLE_CLASS_SELECTOR.match(selector.strip()):
                         found.add(m.group(1))
-        elif ch == ";" and depth == 0:
+            continue
+        elif ch == ";" and depth == 0 and text[start:i].lstrip().startswith("@"):
             start = i + 1  # an at-rule without a block (@import ...) ends here
+        if depth == 1:
+            own.append(ch)
     return frozenset(found)
 
 
@@ -288,7 +327,9 @@ def hidden_classes_from_html(
             found = _first_attrs(attrs)
             if self.noscript:
                 return
-            if tag == "noscript":
+            if tag in _STYLE_INERT_TAGS:  # a browser reads what follows as text, up to the end tag
+                self.set_cdata_mode(tag)
+            elif tag == "noscript":
                 self.noscript = True
             elif tag == "template":
                 self.templates += 1
@@ -329,7 +370,10 @@ def hidden_classes_from_html(
     collector.feed(page)
     collector.close()
     collector.flush()  # a <style> left open runs to the end of the page
-    sheets += filter(None, map(load_stylesheet, hrefs))
+    sheets += (
+        sheet[:max_chars] if max_chars else sheet
+        for sheet in filter(None, map(load_stylesheet, hrefs))
+    )
     # each sheet on its own: a brace or comment left open in one cannot swallow the next
     return frozenset().union(*map(hidden_classes_from_css, sheets))
 
