@@ -36,13 +36,17 @@ A class-based `display: none` cannot be seen from the element, only from the pag
 fetched sheet) and returns the classes of its top-level rules that hide with the same declarations
 an inline style is judged by. Only a selector that is one class (`.promo`, `div.promo`) counts: a
 descendant, pseudo-class or attribute selector does not hide every element of the class, and rules
-inside an at-rule (`@media print`) say nothing about the screen. Regex over text, no css parser.
+inside a top-level at-rule (`@media print`) are not read. Nested rules count as rules of their own
+(`.w { .promo {...} }`, `.promo { & {...} }`, `.promo { @media all {...} }`): a class hidden
+somewhere is treated as hidden, the safe side for text an agent will read. Regex over text, no css parser.
 
 ```pycon
 >>> sorted(hidden_classes_from_css(".sr, div.promo {display:none} .keep {color:red} p .x {display:none}"))
 ['promo', 'sr']
 >>> hidden_classes_from_css("@media print { .only-print { display: none } }")
 frozenset()
+>>> sorted(hidden_classes_from_css(".w { .a { display:none } } .b { &{display:none} } .c { @media all { display:none } }"))
+['a', 'b', 'c']
 ```
 
 * **Return type:**

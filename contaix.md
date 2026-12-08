@@ -1,4 +1,4 @@
-> built 2026-12-08 11:31 UTC from 03a27ae (main) · contaix 0.0.49. Details: build_info.json
+> built 2026-12-08 12:39 UTC from 89fa8d0 (main) · contaix 0.0.50. Details: build_info.json
 
 # index.html.md
 
@@ -1088,13 +1088,17 @@ A class-based `display: none` cannot be seen from the element, only from the pag
 fetched sheet) and returns the classes of its top-level rules that hide with the same declarations
 an inline style is judged by. Only a selector that is one class (`.promo`, `div.promo`) counts: a
 descendant, pseudo-class or attribute selector does not hide every element of the class, and rules
-inside an at-rule (`@media print`) say nothing about the screen. Regex over text, no css parser.
+inside a top-level at-rule (`@media print`) are not read. Nested rules count as rules of their own
+(`.w { .promo {...} }`, `.promo { & {...} }`, `.promo { @media all {...} }`): a class hidden
+somewhere is treated as hidden, the safe side for text an agent will read. Regex over text, no css parser.
 
 ```pycon
 >>> sorted(hidden_classes_from_css(".sr, div.promo {display:none} .keep {color:red} p .x {display:none}"))
 ['promo', 'sr']
 >>> hidden_classes_from_css("@media print { .only-print { display: none } }")
 frozenset()
+>>> sorted(hidden_classes_from_css(".w { .a { display:none } } .b { &{display:none} } .c { @media all { display:none } }"))
+['a', 'b', 'c']
 ```
 
 * **Return type:**
@@ -1976,18 +1980,18 @@ Convert a URL to a filesystem-safe cache key.
 
 # About this build
 
-This documentation was built on **2026-12-08 11:31 UTC** from commit <a href="https://github.com/addaix/contaix/commit/03a27ae765260b5e90688aa016c877b97a221277"><code>03a27ae</code></a> on branch <code>main</code>, for **contaix 0.0.49** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-08 12:39 UTC** from commit <a href="https://github.com/addaix/contaix/commit/89fa8d0ecf623523f5c58aea3ee6b4ae32a04d8d"><code>89fa8d0</code></a> on branch <code>main</code>, for **contaix 0.0.50** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.49) is behind the latest release on PyPI (0.0.50): `pip install contaix` gives newer code than these docs describe.
+- The documented version (0.0.50) is behind the latest release on PyPI (0.0.51): `pip install contaix` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/contaix/commit/03a27ae765260b5e90688aa016c877b97a221277"><code>03a27ae765260b5e90688aa016c877b97a221277</code></a> |
+| Commit              | <a href="https://github.com/addaix/contaix/commit/89fa8d0ecf623523f5c58aea3ee6b4ae32a04d8d"><code>89fa8d0ecf623523f5c58aea3ee6b4ae32a04d8d</code></a> |
 | Branch              | <code>main</code>                                                                                                                                     |
 | Tags at this commit | none                                                                                                                                                  |
 | Working tree        | clean                                                                                                                                                 |
@@ -1998,9 +2002,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/contaix</code>                                                                |
-| Run          | <a href="https://github.com/addaix/contaix/actions/runs/48049950409">48049950409</a>       |
+| Run          | <a href="https://github.com/addaix/contaix/actions/runs/48061199470">48061199470</a>       |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>03a27ae765260b5e90688aa016c877b97a221277</code> (in the history of the built commit) |
+| Event commit | <code>89fa8d0ecf623523f5c58aea3ee6b4ae32a04d8d</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2025,13 +2029,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.50/">0.0.50</a>, newer than the documented version (0.0.49).
+Latest release: <a href="https://pypi.org/project/contaix/0.0.51/">0.0.51</a>, newer than the documented version (0.0.50).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout 03a27ae765260b5e90688aa016c877b97a221277
+git checkout 89fa8d0ecf623523f5c58aea3ee6b4ae32a04d8d
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

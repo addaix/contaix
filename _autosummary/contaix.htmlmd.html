@@ -305,11 +305,15 @@
 fetched sheet) and returns the classes of its top-level rules that hide with the same declarations
 an inline style is judged by. Only a selector that is one class (<code class="docutils literal notranslate"><span class="pre">.promo</span></code>, <code class="docutils literal notranslate"><span class="pre">div.promo</span></code>) counts: a
 descendant, pseudo-class or attribute selector does not hide every element of the class, and rules
-inside an at-rule (<code class="docutils literal notranslate"><span class="pre">&#64;media</span> <span class="pre">print</span></code>) say nothing about the screen. Regex over text, no css parser.</p>
+inside a top-level at-rule (<code class="docutils literal notranslate"><span class="pre">&#64;media</span> <span class="pre">print</span></code>) are not read. Nested rules count as rules of their own
+(<code class="docutils literal notranslate"><span class="pre">.w</span> <span class="pre">{</span> <span class="pre">.promo</span> <span class="pre">{...}</span> <span class="pre">}</span></code>, <code class="docutils literal notranslate"><span class="pre">.promo</span> <span class="pre">{</span> <span class="pre">&amp;</span> <span class="pre">{...}</span> <span class="pre">}</span></code>, <code class="docutils literal notranslate"><span class="pre">.promo</span> <span class="pre">{</span> <span class="pre">&#64;media</span> <span class="pre">all</span> <span class="pre">{...}</span> <span class="pre">}</span></code>): a class hidden
+somewhere is treated as hidden, the safe side for text an agent will read. Regex over text, no css parser.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="nb">sorted</span><span class="p">(</span><span class="n">hidden_classes_from_css</span><span class="p">(</span><span class="s2">".sr, div.promo {display:none} .keep {color:red} p .x {display:none}"</span><span class="p">))</span>
 <span class="go">['promo', 'sr']</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">hidden_classes_from_css</span><span class="p">(</span><span class="s2">"@media print { .only-print { display: none } }"</span><span class="p">)</span>
 <span class="go">frozenset()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">sorted</span><span class="p">(</span><span class="n">hidden_classes_from_css</span><span class="p">(</span><span class="s2">".w { .a { display:none } } .b { &amp;{display:none} } .c { @media all { display:none } }"</span><span class="p">))</span>
+<span class="go">['a', 'b', 'c']</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -544,7 +548,7 @@ closed so the fragment can never swallow what is joined after it.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=f0a569bb"></script>
+</div><script src="../_static/documentation_options.js?v=b7c92933"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
