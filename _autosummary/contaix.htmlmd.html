@@ -290,6 +290,9 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#contaix.htmlmd.hidden_classes_from_css" title="contaix.htmlmd.hidden_classes_from_css"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hidden_classes_from_css</span></code></a>(css)</p></td>
 <td><p>The class names a stylesheet hides outright, for <code class="docutils literal notranslate"><span class="pre">sanitize_html(hidden_classes=...)</span></code>.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#contaix.htmlmd.hidden_classes_from_html" title="contaix.htmlmd.hidden_classes_from_html"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hidden_classes_from_html</span></code></a>(page, *[, ...])</p></td>
+<td><p>The classes a page's own css hides: pass it as <code class="docutils literal notranslate"><span class="pre">sanitize_html(hidden_classes=...)</span></code>.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -307,6 +310,34 @@ inside an at-rule (<code class="docutils literal notranslate"><span class="pre">
 <span class="go">['promo', 'sr']</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">hidden_classes_from_css</span><span class="p">(</span><span class="s2">"@media print { .only-print { display: none } }"</span><span class="p">)</span>
 <span class="go">frozenset()</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#frozenset" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">frozenset</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="contaix.htmlmd.hidden_classes_from_html">
+<span class="sig-prename descclassname"><span class="pre">contaix.htmlmd.</span></span><span class="sig-name descname"><span class="pre">hidden_classes_from_html</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">page</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">load_stylesheet</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">&lt;lambda&gt;&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_stylesheets</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">32</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_chars</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20000000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_attrs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/contaix/htmlmd.html#hidden_classes_from_html"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#contaix.htmlmd.hidden_classes_from_html" title="Link to this definition">¶</a></dt>
+<dd><p>The classes a page’s own css hides: pass it as <code class="docutils literal notranslate"><span class="pre">sanitize_html(hidden_classes=...)</span></code>.</p>
+<p>Reads the page’s <code class="docutils literal notranslate"><span class="pre">&lt;style&gt;</span></code> bodies that apply to the screen (not <code class="docutils literal notranslate"><span class="pre">media=&quot;print&quot;</span></code>, nor
+one inside <code class="docutils literal notranslate"><span class="pre">&lt;template&gt;</span></code> or <code class="docutils literal notranslate"><span class="pre">&lt;noscript&gt;</span></code>) with <a class="reference internal" href="#contaix.htmlmd.hidden_classes_from_css" title="contaix.htmlmd.hidden_classes_from_css"><code class="xref py py-func docutils literal notranslate"><span class="pre">hidden_classes_from_css()</span></code></a>. Linked
+stylesheets are <strong>not fetched</strong>: <code class="docutils literal notranslate"><span class="pre">load_stylesheet(href)</span></code> returns a sheet’s text or
+<code class="docutils literal notranslate"><span class="pre">None</span></code> (the default), and is the place for your own fetching policy (an untrusted page
+chooses <code class="docutils literal notranslate"><span class="pre">href</span></code>), asked at most <code class="docutils literal notranslate"><span class="pre">max_stylesheets</span></code> times.</p>
+<p>This is best effort, not a browser: the cascade is not modelled, so a class counts as
+hidden when <em>any</em> top-level single-class rule hides it, even if another rule shows it
+again. A utility pair such as <code class="docutils literal notranslate"><span class="pre">class=&quot;hidden</span> <span class="pre">md:block&quot;</span></code> is therefore dropped, although
+a wide screen shows it. Rules inside an at-rule are not read, and css can hide text in
+ways that no class list captures (positioning, colour, ids).</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">page</span> <span class="o">=</span> <span class="s2">"&lt;style&gt;.sr{display:none}&lt;/style&gt;&lt;p&gt;seen&lt;/p&gt;&lt;p class='sr'&gt;unseen&lt;/p&gt;"</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">sorted</span><span class="p">(</span><span class="n">hidden_classes_from_html</span><span class="p">(</span><span class="n">page</span><span class="p">))</span>
+<span class="go">['sr']</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sanitize_html</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">hidden_classes</span><span class="o">=</span><span class="n">hidden_classes_from_html</span><span class="p">)</span>
+<span class="go">'&lt;p&gt;seen&lt;/p&gt;'</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -373,8 +404,8 @@ the tree that is converted, outside code, and the line starts that no text escap
 can cover (lists, headings, fences, tables) are escaped by <code class="docutils literal notranslate"><span class="pre">scraped</span></code> as well.</p></li>
 <li><p><strong>normalize</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>] | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span>) – With <code class="docutils literal notranslate"><span class="pre">sanitize=True</span></code>: <code class="docutils literal notranslate"><span class="pre">html</span> <span class="pre">-&gt;</span> <span class="pre">html</span></code> run before the allow-list, e.g.
 <a class="reference internal" href="#contaix.htmlmd.html5lib_normalize" title="contaix.htmlmd.html5lib_normalize"><code class="xref py py-func docutils literal notranslate"><span class="pre">html5lib_normalize()</span></code></a> (a browser-grade tokenizer; needs <code class="docutils literal notranslate"><span class="pre">html5lib</span></code>).</p></li>
-<li><p><strong>hidden_classes</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Collection" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Collection</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span>) – With <code class="docutils literal notranslate"><span class="pre">sanitize=True</span></code>: classes a stylesheet hides, dropped like an inline
-<code class="docutils literal notranslate"><span class="pre">display:none</span></code> (see <a class="reference internal" href="#contaix.htmlmd.hidden_classes_from_css" title="contaix.htmlmd.hidden_classes_from_css"><code class="xref py py-func docutils literal notranslate"><span class="pre">hidden_classes_from_css()</span></code></a>).</p></li>
+<li><p><strong>hidden_classes</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Collection" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Collection</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>] | <a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>], <a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Collection" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Collection</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]]</span>) – With <code class="docutils literal notranslate"><span class="pre">sanitize=True</span></code>: classes a stylesheet hides, dropped like an inline
+<code class="docutils literal notranslate"><span class="pre">display:none</span></code>; or <code class="docutils literal notranslate"><span class="pre">page</span> <span class="pre">-&gt;</span> <span class="pre">classes</span></code>, e.g. <a class="reference internal" href="#contaix.htmlmd.hidden_classes_from_html" title="contaix.htmlmd.hidden_classes_from_html"><code class="xref py py-func docutils literal notranslate"><span class="pre">hidden_classes_from_html()</span></code></a>.</p></li>
 <li><p><strong>**markdownify_options</strong> – Options for <code class="docutils literal notranslate"><span class="pre">markdownify.MarkdownConverter</span></code>, overriding
 <code class="xref py py-data docutils literal notranslate"><span class="pre">HTML_TO_MARKDOWN_DEFAULTS</span></code>. Unknown names raise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>
 (<code class="docutils literal notranslate"><span class="pre">MarkdownConverter</span></code> would silently ignore them), in particular the
@@ -416,7 +447,10 @@ allow-list does, which closes the differences between the stdlib tokenizer and a
 browser’s (needs the optional <code class="docutils literal notranslate"><span class="pre">html5lib</span></code>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">hidden_classes</span></code> (default none) names classes a stylesheet hides: an element carrying one is
 dropped with its content, as one with an inline <code class="docutils literal notranslate"><span class="pre">display:none</span></code> is. The html alone cannot say,
-so the caller supplies them, e.g. <code class="docutils literal notranslate"><span class="pre">hidden_classes_from_css(css)</span></code> over the page’s own style.</p>
+so the caller supplies them: a collection (e.g. <code class="docutils literal notranslate"><span class="pre">hidden_classes_from_css(css)</span></code>), or a function
+of the page that returns one, such as <a class="reference internal" href="#contaix.htmlmd.hidden_classes_from_html" title="contaix.htmlmd.hidden_classes_from_html"><code class="xref py py-func docutils literal notranslate"><span class="pre">hidden_classes_from_html()</span></code></a> (the page’s own style).
+The function is called with the page only: it keeps its own limits, so to lift <code class="docutils literal notranslate"><span class="pre">max_chars</span></code> or
+<code class="docutils literal notranslate"><span class="pre">max_attrs</span></code> for both, pass <code class="docutils literal notranslate"><span class="pre">functools.partial(hidden_classes_from_html,</span> <span class="pre">max_chars=None)</span></code>.</p>
 <p>Only <code class="xref py py-data docutils literal notranslate"><span class="pre">ALLOWED_TAGS</span></code> survive, with a few plain attributes (<code class="xref py py-data docutils literal notranslate"><span class="pre">KEEP_ATTRS</span></code>):
 no script, style, frame, form, event handler, <code class="docutils literal notranslate"><span class="pre">class</span></code> or <code class="docutils literal notranslate"><span class="pre">id</span></code>. A link keeps only an
 <code class="docutils literal notranslate"><span class="pre">http(s)</span></code> or <code class="docutils literal notranslate"><span class="pre">mailto</span></code> address, which <code class="docutils literal notranslate"><span class="pre">rewrite_href(href)</span></code>, when given, may change
@@ -495,6 +529,7 @@ closed so the fragment can never swallow what is joined after it.</p>
             <ul>
 <li><a class="reference internal" href="#">contaix.htmlmd</a><ul>
 <li><a class="reference internal" href="#contaix.htmlmd.hidden_classes_from_css"><code class="docutils literal notranslate"><span class="pre">hidden_classes_from_css()</span></code></a></li>
+<li><a class="reference internal" href="#contaix.htmlmd.hidden_classes_from_html"><code class="docutils literal notranslate"><span class="pre">hidden_classes_from_html()</span></code></a></li>
 <li><a class="reference internal" href="#contaix.htmlmd.html5lib_normalize"><code class="docutils literal notranslate"><span class="pre">html5lib_normalize()</span></code></a></li>
 <li><a class="reference internal" href="#contaix.htmlmd.html_to_clean_markdown"><code class="docutils literal notranslate"><span class="pre">html_to_clean_markdown()</span></code></a></li>
 <li><a class="reference internal" href="#contaix.htmlmd.sanitize_html"><code class="docutils literal notranslate"><span class="pre">sanitize_html()</span></code></a></li>
@@ -509,7 +544,7 @@ closed so the fragment can never swallow what is joined after it.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=fb92ec9a"></script>
+</div><script src="../_static/documentation_options.js?v=59e51ddd"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

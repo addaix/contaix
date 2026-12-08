@@ -12,4 +12,5 @@ contaix.htmlmd
       sanitize_html
       html5lib_normalize
       hidden_classes_from_css
+      hidden_classes_from_html
    

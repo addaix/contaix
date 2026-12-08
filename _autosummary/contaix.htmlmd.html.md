@@ -25,6 +25,7 @@ For html you do not trust, `sanitize=True` keeps only structure and words:
 | [`sanitize_html`](#contaix.htmlmd.sanitize_html)(text, \*[, rewrite_src, ...]) | The content of an html page as a safe fragment: structure and words, nothing live.                                                                         |
 | [`html5lib_normalize`](#contaix.htmlmd.html5lib_normalize)(text, \*[, max_chars])   | Re-read `text` the way a browser does (the HTML5 tokenizer and tree builder of `html5lib`) and write it back as html the stdlib parser reads the same way. |
 | [`hidden_classes_from_css`](#contaix.htmlmd.hidden_classes_from_css)(css)                | The class names a stylesheet hides outright, for `sanitize_html(hidden_classes=...)`.                                                                      |
+| [`hidden_classes_from_html`](#contaix.htmlmd.hidden_classes_from_html)(page, \*[, ...])   | The classes a page's own css hides: pass it as `sanitize_html(hidden_classes=...)`.                                                                        |
 
 ### contaix.htmlmd.hidden_classes_from_css(css)
 
@@ -42,6 +43,33 @@ inside an at-rule (`@media print`) say nothing about the screen. Regex over text
 ['promo', 'sr']
 >>> hidden_classes_from_css("@media print { .only-print { display: none } }")
 frozenset()
+```
+
+* **Return type:**
+  [`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### contaix.htmlmd.hidden_classes_from_html(page, \*, load_stylesheet=<function <lambda>>, max_stylesheets=32, max_chars=20000000, max_attrs=1000)
+
+The classes a page’s own css hides: pass it as `sanitize_html(hidden_classes=...)`.
+
+Reads the page’s `<style>` bodies that apply to the screen (not `media="print"`, nor
+one inside `<template>` or `<noscript>`) with [`hidden_classes_from_css()`](#contaix.htmlmd.hidden_classes_from_css). Linked
+stylesheets are **not fetched**: `load_stylesheet(href)` returns a sheet’s text or
+`None` (the default), and is the place for your own fetching policy (an untrusted page
+chooses `href`), asked at most `max_stylesheets` times.
+
+This is best effort, not a browser: the cascade is not modelled, so a class counts as
+hidden when *any* top-level single-class rule hides it, even if another rule shows it
+again. A utility pair such as `class="hidden md:block"` is therefore dropped, although
+a wide screen shows it. Rules inside an at-rule are not read, and css can hide text in
+ways that no class list captures (positioning, colour, ids).
+
+```pycon
+>>> page = "<style>.sr{display:none}</style><p>seen</p><p class='sr'>unseen</p>"
+>>> sorted(hidden_classes_from_html(page))
+['sr']
+>>> sanitize_html(page, hidden_classes=hidden_classes_from_html)
+'<p>seen</p>'
 ```
 
 * **Return type:**
@@ -103,8 +131,8 @@ A thin wrapper over `scraped.html_markdown.html_to_markdown_str()` (with the
     can cover (lists, headings, fences, tables) are escaped by `scraped` as well.
   * **normalize** ([`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – With `sanitize=True`: `html -> html` run before the allow-list, e.g.
     [`html5lib_normalize()`](#contaix.htmlmd.html5lib_normalize) (a browser-grade tokenizer; needs `html5lib`).
-  * **hidden_classes** ([`Collection`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Collection)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – With `sanitize=True`: classes a stylesheet hides, dropped like an inline
-    `display:none` (see [`hidden_classes_from_css()`](#contaix.htmlmd.hidden_classes_from_css)).
+  * **hidden_classes** ([`Collection`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Collection)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Collection`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Collection)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]) – With `sanitize=True`: classes a stylesheet hides, dropped like an inline
+    `display:none`; or `page -> classes`, e.g. [`hidden_classes_from_html()`](#contaix.htmlmd.hidden_classes_from_html).
   * **\*\*markdownify_options** – Options for `markdownify.MarkdownConverter`, overriding
     `HTML_TO_MARKDOWN_DEFAULTS`. Unknown names raise `TypeError`
     (`MarkdownConverter` would silently ignore them), in particular the
@@ -143,7 +171,10 @@ browser’s (needs the optional `html5lib`).
 
 `hidden_classes` (default none) names classes a stylesheet hides: an element carrying one is
 dropped with its content, as one with an inline `display:none` is. The html alone cannot say,
-so the caller supplies them, e.g. `hidden_classes_from_css(css)` over the page’s own style.
+so the caller supplies them: a collection (e.g. `hidden_classes_from_css(css)`), or a function
+of the page that returns one, such as [`hidden_classes_from_html()`](#contaix.htmlmd.hidden_classes_from_html) (the page’s own style).
+The function is called with the page only: it keeps its own limits, so to lift `max_chars` or
+`max_attrs` for both, pass `functools.partial(hidden_classes_from_html, max_chars=None)`.
 
 Only `ALLOWED_TAGS` survive, with a few plain attributes (`KEEP_ATTRS`):
 no script, style, frame, form, event handler, `class` or `id`. A link keeps only an
