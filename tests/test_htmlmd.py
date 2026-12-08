@@ -849,3 +849,36 @@ def test_only_applied_declarations_hide():
     for css in (".inj{opacity:0 !important}", ".inj{font-size:0 !important}",
                 ".inj{display:none !important; display:block}"):
         assert "INJ" not in _shown(f"<style>{css}</style><p class=inj>INJ</p>"), css
+
+
+# second review of #58: a dropped value never unhides, and nested rules are read
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<p style='display:none;display:blockx'>INJ</p>",
+        "<p style='display:none;display:'>INJ</p>",
+        """<p style='display:none;font-family:"a;display:block"'>INJ</p>""",
+        "<style>.inj{display:none;display:blockx}</style><p class=inj>INJ</p>",
+        "<style>.w{ .inj{display:none} }</style><div class=w><p class=inj>INJ</p></div>",
+        "<style>.inj{ &{display:none} }</style><p class=inj>INJ</p>",
+        "<style>.inj{ @media all{display:none} }</style><p class=inj>INJ</p>",
+        "<style>.inj{color:red; .x{color:blue} display:none}</style><p class=inj>INJ</p>",
+    ],
+)
+def test_a_dropped_value_or_a_nested_rule_still_hides(page):
+    assert "INJ" not in _shown(page)
+
+
+def test_visible_values_and_print_only_nested_rules_still_show():
+    for page in ("<p style='display:none;display:block'>OK</p>",
+                 "<p style='display:none;display:var(--d)'>OK</p>",
+                 "<style>.a{ @media print{display:none} }</style><p class=a>OK</p>"):
+        assert "OK" in _shown(page), page
+
+
+def test_a_stylesheet_over_the_limit_is_refused_not_cut():
+    from contaix.htmlmd import hidden_classes_from_html
+
+    sheet = "/*" + "x" * 50 + "*/ .inj{display:none}"
+    with pytest.raises(ValueError, match="stylesheet"):
+        hidden_classes_from_html('<link rel="stylesheet" href="a.css">', load_stylesheet=lambda h: sheet, max_chars=40)
