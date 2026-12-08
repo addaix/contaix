@@ -813,3 +813,39 @@ def test_a_repeated_href_is_asked_for_once():
     page = '<link rel="stylesheet" href="x.css">' * 3
     hidden_classes_from_html(page, load_stylesheet=asked.append)
     assert asked == ["x.css"]
+
+
+# review of #57: hostile css must not keep injected text, and visible text must not be dropped
+from contaix.htmlmd import hidden_classes_from_html as _hcfh, sanitize_html as _san
+
+
+def _shown(page):
+    return _san(page, hidden_classes=_hcfh)
+
+
+def test_escaped_or_bracketed_braces_do_not_hide_a_hiding_rule():
+    for css in (".a\\{ {color:red} .inj{display:none}", ".a{x:[ } ]} .inj{display:none}",
+                ".a{x:( } )} .inj{display:none}"):
+        assert "INJ" not in _shown(f"<style>{css}</style><p class=inj>INJ</p>"), css
+
+
+def test_a_nested_rule_does_not_hide_its_parent():
+    for css in (".card{padding:1rem; .badge{display:none}}", ".card{ &.closed{display:none} }",
+                ".card{ @media print{display:none} }"):
+        assert "LEGIT" in _shown(f"<style>{css}</style><div class=card>LEGIT</div>"), css
+
+
+def test_raw_text_elements_do_not_derail_the_style_reader():
+    for wrap in ("noembed", "iframe", "noframes", "xmp", "title"):
+        page = f"<{wrap}><template></{wrap}><style>.inj{{display:none}}</style><p class=inj>INJ</p>"
+        assert "INJ" not in _shown(page), wrap
+    assert "LEGIT" in _shown("<textarea><style>.ok{display:none}</style></textarea><p class=ok>LEGIT</p>")
+
+
+def test_only_applied_declarations_hide():
+    for css in (".ok{--display:none}", ".ok{xdisplay:none}", ".ok{display:nonexistent}",
+                ".ok{display:none;display:block}", "x; .ok{display:none}"):
+        assert "LEGIT" in _shown(f"<style>{css}</style><p class=ok>LEGIT</p>"), css
+    for css in (".inj{opacity:0 !important}", ".inj{font-size:0 !important}",
+                ".inj{display:none !important; display:block}"):
+        assert "INJ" not in _shown(f"<style>{css}</style><p class=inj>INJ</p>"), css
