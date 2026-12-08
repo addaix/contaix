@@ -100,12 +100,22 @@ _DISPLAY_WORDS = frozenset(
 #: what a browser accepts for each property: a value it does not accept is dropped, so it
 #: never overrides an earlier one (``display:none;display:blockx`` hides)
 _VALID_VALUES = {
-    "display": lambda v: bool(re.fullmatch(rf"{_CSS_WIDE}|{_CSS_FUNCTION}", v))
-    or (0 < len(v.split()) <= 3 and set(v.split()) <= _DISPLAY_WORDS),
-    "visibility": lambda v: bool(re.fullmatch(rf"visible|hidden|collapse|{_CSS_WIDE}|{_CSS_FUNCTION}", v)),
-    "font-size": lambda v: bool(re.fullmatch(
-        rf"{_LENGTH}|(?:xx?x?-)?(?:small|large)|medium|smaller|larger|math|{_CSS_WIDE}|{_CSS_FUNCTION}", v)),
-    "opacity": lambda v: bool(re.fullmatch(rf"{_LENGTH}|{_CSS_WIDE}|{_CSS_FUNCTION}", v)),
+    "display": lambda v: (
+        bool(re.fullmatch(rf"{_CSS_WIDE}|{_CSS_FUNCTION}", v))
+        or (0 < len(v.split()) <= 3 and set(v.split()) <= _DISPLAY_WORDS)
+    ),
+    "visibility": lambda v: bool(
+        re.fullmatch(rf"visible|hidden|collapse|{_CSS_WIDE}|{_CSS_FUNCTION}", v)
+    ),
+    "font-size": lambda v: bool(
+        re.fullmatch(
+            rf"{_LENGTH}|(?:xx?x?-)?(?:small|large)|medium|smaller|larger|math|{_CSS_WIDE}|{_CSS_FUNCTION}",
+            v,
+        )
+    ),
+    "opacity": lambda v: bool(
+        re.fullmatch(rf"{_LENGTH}|{_CSS_WIDE}|{_CSS_FUNCTION}", v)
+    ),
 }
 
 
@@ -256,13 +266,17 @@ def hidden_classes_from_css(css: str) -> frozenset[str]:
         if frames and outer is None:
             return None
         if prelude.startswith("@"):
-            if not frames:  # a top-level at-rule's rules are not read (as before nesting)
+            if (
+                not frames
+            ):  # a top-level at-rule's rules are not read (as before nesting)
                 return None
             name, _, query = prelude[1:].partition(" ")
             name = name.lower()
             if name == "media":
                 return outer if _for_screen({"media": query}) else None
-            return outer if name in ("supports", "layer", "container", "scope") else None
+            return (
+                outer if name in ("supports", "layer", "container", "scope") else None
+            )
         if "&" in prelude:
             return prelude.replace("&", outer.split(",")[0].strip() if outer else "")
         return prelude
@@ -291,7 +305,9 @@ def hidden_classes_from_css(css: str) -> frozenset[str]:
                 frames[-1][1].append(text[start:i])
                 start = i + 1
             elif text[start:i].lstrip().startswith("@"):
-                start = i + 1  # an at-rule without a block (@import ...) ends here; elsewhere a top-level ; is prelude
+                start = (
+                    i + 1
+                )  # an at-rule without a block (@import ...) ends here; elsewhere a top-level ; is prelude
     return frozenset(found)
 
 
