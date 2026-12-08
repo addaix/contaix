@@ -113,8 +113,12 @@ def _hides(declarations: str) -> bool:
     return any(
         _HIDING_VALUES[prop].fullmatch(value) for prop, (_, value) in winning.items()
     )
+
+
 #: elements whose content a browser reads as text (besides script and style, which the parser knows)
-_STYLE_INERT_TAGS = frozenset("xmp iframe noembed noframes textarea title plaintext".split())
+_STYLE_INERT_TAGS = frozenset(
+    "xmp iframe noembed noframes textarea title plaintext".split()
+)
 #: the tags that may stand in a ``<head>``: any other one ends it (a browser does the same)
 _HEAD_TAGS = frozenset("title meta link style script base noscript template".split())
 
@@ -327,7 +331,9 @@ def hidden_classes_from_html(
             found = _first_attrs(attrs)
             if self.noscript:
                 return
-            if tag in _STYLE_INERT_TAGS:  # a browser reads what follows as text, up to the end tag
+            if (
+                tag in _STYLE_INERT_TAGS
+            ):  # a browser reads what follows as text, up to the end tag
                 self.set_cdata_mode(tag)
             elif tag == "noscript":
                 self.noscript = True
