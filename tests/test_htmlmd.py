@@ -785,3 +785,31 @@ def test_discovery_keeps_the_size_and_attribute_limits():
         hidden_classes_from_html("<p " + " ".join("a" * 5) + ">", max_attrs=3)
     # a scan over many unclosed quotes stays linear
     hidden_classes_from_html("<style>" + '\\"' * 200_000 + '"' * 200_000)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<style/>.inj{display:none}</style><p class=inj>INJ</p>",
+        "<style><!-- .inj{display:none} --></style><p class=inj>INJ</p>",
+        "<style>.inj{display:none}</style><p class=inj class=x>INJ</p>",
+        "<p style='display:none' style=''>INJ</p>",
+        "<style media=screen media=print>.inj{display:none}</style><p class=inj>INJ</p>",
+        "<style disabled>.inj{display:none}</style><p class=inj>INJ</p>",
+        "<noscript><template></noscript><style>.inj{display:none}</style><p class=inj>INJ</p>",
+        "<style>.a{b:url(//x/*.png)} .inj{display:none}</style><p class=inj>INJ</p>",
+    ],
+)
+def test_css_a_browser_applies_is_read_as_a_browser_reads_it(page):
+    from contaix.htmlmd import hidden_classes_from_html
+
+    assert "INJ" not in sanitize_html(page, hidden_classes=hidden_classes_from_html)
+
+
+def test_a_repeated_href_is_asked_for_once():
+    from contaix.htmlmd import hidden_classes_from_html
+
+    asked = []
+    page = '<link rel="stylesheet" href="x.css">' * 3
+    hidden_classes_from_html(page, load_stylesheet=asked.append)
+    assert asked == ["x.css"]

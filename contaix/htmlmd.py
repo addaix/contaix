@@ -103,13 +103,21 @@ def _visible(text: str) -> str:
     return _INVISIBLE.sub("", text)
 
 
+def _first_attrs(attrs) -> dict:
+    """The attributes of a tag as a browser reads them: of a repeated name, the first."""
+    found: dict = {}
+    for key, value in attrs:
+        found.setdefault(key, value)
+    return found
+
+
 def _is_hidden(attrs, hidden_classes: Collection[str] = ()) -> bool:
     """Whether the attributes say a browser does not show the element.
 
     ``hidden``, ``aria-hidden``, an inline style, or (``hidden_classes``) a class the caller knows a
     stylesheet hides (:func:`hidden_classes_from_css`).
     """
-    found = {k: (v or "") for k, v in attrs}
+    found = {k: (v or "") for k, v in _first_attrs(attrs).items()}
     return (
         "hidden" in found
         or found.get("aria-hidden", "").strip().lower() == "true"
@@ -121,11 +129,13 @@ def _is_hidden(attrs, hidden_classes: Collection[str] = ()) -> bool:
     )
 
 
-#: what must not be read as css syntax: an escape (kept as it is), a string, a comment. A string or
-#: comment left open runs to the end of its line / of the sheet, which also keeps the scan linear.
+#: what must not be read as css syntax: an escape (kept as it is), a string, an unquoted url, a
+#: comment, and the ``<!--`` ``-->`` css ignores. A string or comment left open runs to the end of its
+#: line / of the sheet, which also keeps the scan linear.
 _CSS_INERT = re.compile(
-    r"""(?P<escape>\\.)|(?P<string>"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|/\*.*?(?:\*/|\Z)""",
-    re.DOTALL,
+    r"""(?P<escape>\\.)|(?P<string>"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)"""
+    r"""|(?P<url>url\(\s*(?!["'\s])[^)]*\)?)|/\*.*?(?:\*/|\Z)|<!--|-->""",
+    re.DOTALL | re.IGNORECASE,
 )
 #: one simple class selector: ``.name`` or ``tag.name`` (no combinator, pseudo-class, attribute or id)
 _SIMPLE_CLASS_SELECTOR = re.compile(r"^(?:[a-zA-Z][\w-]*)?\.(-?[_a-zA-Z][\w-]*)$")
@@ -146,10 +156,16 @@ def hidden_classes_from_css(css: str) -> frozenset[str]:
     >>> hidden_classes_from_css("@media print { .only-print { display: none } }")
     frozenset()
     """
+
     # a "/*" or a brace inside a string is text: strings are emptied before rules are read
-    text = _CSS_INERT.sub(
-        lambda m: m["escape"] or ('""' if m["string"] is not None else ""), css
-    )
+    def blank(found):
+        if found["escape"]:
+            return found["escape"]
+        if found["string"] is not None:
+            return '""'
+        return "url()" if found["url"] else " "
+
+    text = _CSS_INERT.sub(blank, css)
     found: set[str] = set()
     depth, start, body_at, prelude = 0, 0, 0, ""
     for i, ch in enumerate(text):
@@ -226,10 +242,8 @@ def _for_screen(attrs: dict) -> bool:
     """Whether a ``<style>`` or ``<link>`` with these attributes applies to the screen as it loads."""
     media = (attrs.get("media") or "").strip().lower()
     kind = (attrs.get("type") or "").strip().lower()
-    return (
-        "disabled" not in attrs
-        and kind in ("", "text/css")
-        and (not media or any(m.strip() in ("all", "screen") for m in media.split(",")))
+    return kind in ("", "text/css") and (
+        not media or any(m.strip() in ("all", "screen") for m in media.split(","))
     )
 
 
@@ -250,8 +264,10 @@ def hidden_classes_from_html(
     chooses ``href``), asked at most ``max_stylesheets`` times.
 
     This is best effort, not a browser: the cascade is not modelled, so a class counts as
-    hidden when *any* single-class rule hides it, even if a later rule shows it again; and
-    css can hide text in ways that no class list captures (positioning, colour, ids).
+    hidden when *any* top-level single-class rule hides it, even if another rule shows it
+    again. A utility pair such as ``class="hidden md:block"`` is therefore dropped, although
+    a wide screen shows it. Rules inside an at-rule are not read, and css can hide text in
+    ways that no class list captures (positioning, colour, ids).
 
     >>> page = "<style>.sr{display:none}</style><p>seen</p><p class='sr'>unseen</p>"
     >>> sorted(hidden_classes_from_html(page))
@@ -264,27 +280,39 @@ def hidden_classes_from_html(
     hrefs: list[str] = []
 
     class StyleCollector(_CappedParser):
-        inert = 0  # depth inside <template> / <noscript>
+        templates = 0  # depth inside <template>
+        noscript = False  # a browser with scripts on reads its content as text
         body: list[str] | None = None  # of the <style> being read
 
         def handle_starttag(self, tag, attrs):
-            found = dict(attrs)
-            if tag in ("template", "noscript"):
-                self.inert += 1
-            elif self.inert:
+            found = _first_attrs(attrs)
+            if self.noscript:
+                return
+            if tag == "noscript":
+                self.noscript = True
+            elif tag == "template":
+                self.templates += 1
+            elif self.templates:
                 return
             elif tag == "style" and _for_screen(found):
                 self.body = []
-            elif tag == "link" and _for_screen(found):
+            elif tag == "link" and _for_screen(found) and "disabled" not in found:
                 rel = (found.get("rel") or "").lower().split()
                 href = found.get("href")
                 if "stylesheet" in rel and "alternate" not in rel and href:
-                    if len(hrefs) < max_stylesheets:
+                    if href not in hrefs and len(hrefs) < max_stylesheets:
                         hrefs.append(href)
 
+        def handle_startendtag(self, tag, attrs):
+            self.handle_starttag(tag, attrs)  # a browser ignores the slash of <style/>
+
         def handle_endtag(self, tag):
-            if tag in ("template", "noscript") and self.inert:
-                self.inert -= 1
+            if tag == "noscript":
+                self.noscript = False
+            elif self.noscript:
+                return
+            elif tag == "template" and self.templates:
+                self.templates -= 1
             elif tag == "style":
                 self.flush()
 
@@ -444,6 +472,8 @@ def sanitize_html(
     dropped with its content, as one with an inline ``display:none`` is. The html alone cannot say,
     so the caller supplies them: a collection (e.g. ``hidden_classes_from_css(css)``), or a function
     of the page that returns one, such as :func:`hidden_classes_from_html` (the page's own style).
+    The function is called with the page only: it keeps its own limits, so to lift ``max_chars`` or
+    ``max_attrs`` for both, pass ``functools.partial(hidden_classes_from_html, max_chars=None)``.
 
     Only :data:`ALLOWED_TAGS` survive, with a few plain attributes (:data:`KEEP_ATTRS`):
     no script, style, frame, form, event handler, ``class`` or ``id``. A link keeps only an
@@ -498,7 +528,7 @@ def sanitize_html(
                 tag in ("tr", "thead", "tbody", "tfoot") and "table" not in open_tags
             ):
                 return  # a stray cell or row: the parser would not build the table around it
-            kept = dict(attrs)
+            kept = _first_attrs(attrs)
             parts = [tag]
             for attr in KEEP_ATTRS.get(tag, ()):
                 value = kept.get(attr)
