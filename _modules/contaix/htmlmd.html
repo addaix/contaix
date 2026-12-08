@@ -334,11 +334,40 @@
 <span class="c1">#: message). The zero-width joiner and non-joiner stay: some scripts need them.</span>
 <span class="n">_INVISIBLE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s2">"[</span><span class="se">\x00</span><span class="s2">-</span><span class="se">\x08\x0b\x0c\x0e</span><span class="s2">-</span><span class="se">\x1f\x7f</span><span class="s2">-</span><span class="se">\x9f</span><span class="s2">­؜᠎​‎‏‪-‮⁠-⁤⁦-⁯﻿</span><span class="se">\U000e0000</span><span class="s2">-</span><span class="se">\U000e007f</span><span class="s2">]"</span><span class="p">)</span>
 <span class="c1">#: elements a browser does not show whatever their tag</span>
-<span class="n">_HIDING_STYLE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
-    <span class="sa">r</span><span class="s2">"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|pt|em|rem|%)?\s*(?:;|$)"</span>
-    <span class="sa">r</span><span class="s2">"|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)"</span><span class="p">,</span>
-    <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">,</span>
-<span class="p">)</span>
+<span class="n">_HIDING_VALUES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"display"</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"none"</span><span class="p">),</span>
+    <span class="s2">"visibility"</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"hidden"</span><span class="p">),</span>
+    <span class="s2">"font-size"</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"0(?:\.0+)?(?:px|pt|em|rem|%)?"</span><span class="p">),</span>
+    <span class="s2">"opacity"</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"0(?:\.0+)?%?"</span><span class="p">),</span>
+<span class="p">}</span>
+<span class="n">_IMPORTANT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\s*!\s*important\s*$"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_hides</span><span class="p">(</span><span class="n">declarations</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a declaration list (an inline style, a rule's own body) hides its element.</span>
+
+<span class="sd">    Whole property names only (not ``--display`` or ``xdisplay``), the value that wins (the</span>
+<span class="sd">    last one, unless an earlier one is ``!important``), and only values a browser applies.</span>
+
+<span class="sd">    &gt;&gt;&gt; [_hides(d) for d in ("display:none", "--display:none", "display:none;display:block",</span>
+<span class="sd">    ...                      "display:none !important;display:block", "opacity:0 !important")]</span>
+<span class="sd">    [True, False, False, True, True]</span>
+<span class="sd">    """</span>
+    <span class="n">winning</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">declaration</span> <span class="ow">in</span> <span class="n">declarations</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">";"</span><span class="p">):</span>
+        <span class="n">prop</span><span class="p">,</span> <span class="n">colon</span><span class="p">,</span> <span class="n">value</span> <span class="o">=</span> <span class="n">declaration</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">colon</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">prop</span> <span class="o">=</span> <span class="n">prop</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="n">important</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_IMPORTANT</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="n">_IMPORTANT</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">prop</span> <span class="ow">in</span> <span class="n">_HIDING_VALUES</span> <span class="ow">and</span> <span class="p">(</span><span class="n">important</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">winning</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">prop</span><span class="p">,</span> <span class="p">(</span><span class="kc">False</span><span class="p">,))[</span><span class="mi">0</span><span class="p">]):</span>
+            <span class="n">winning</span><span class="p">[</span><span class="n">prop</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">important</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span>
+        <span class="n">_HIDING_VALUES</span><span class="p">[</span><span class="n">prop</span><span class="p">]</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">prop</span><span class="p">,</span> <span class="p">(</span><span class="n">_</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span> <span class="ow">in</span> <span class="n">winning</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+    <span class="p">)</span>
+<span class="c1">#: elements whose content a browser reads as text (besides script and style, which the parser knows)</span>
+<span class="n">_STYLE_INERT_TAGS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="s2">"xmp iframe noembed noframes textarea title plaintext"</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
 <span class="c1">#: the tags that may stand in a ``&lt;head&gt;``: any other one ends it (a browser does the same)</span>
 <span class="n">_HEAD_TAGS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="s2">"title meta link style script base noscript template"</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
 
@@ -374,7 +403,7 @@
     <span class="k">return</span> <span class="p">(</span>
         <span class="s2">"hidden"</span> <span class="ow">in</span> <span class="n">found</span>
         <span class="ow">or</span> <span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"aria-hidden"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"true"</span>
-        <span class="ow">or</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_HIDING_STYLE</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"style"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)))</span>
+        <span class="ow">or</span> <span class="n">_hides</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"style"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
         <span class="ow">or</span> <span class="p">(</span>
             <span class="nb">bool</span><span class="p">(</span><span class="n">hidden_classes</span><span class="p">)</span>
             <span class="ow">and</span> <span class="ow">not</span> <span class="nb">set</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"class"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">())</span><span class="o">.</span><span class="n">isdisjoint</span><span class="p">(</span><span class="n">hidden_classes</span><span class="p">)</span>
@@ -414,32 +443,42 @@
 
     <span class="c1"># a "/*" or a brace inside a string is text: strings are emptied before rules are read</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">blank</span><span class="p">(</span><span class="n">found</span><span class="p">):</span>
-        <span class="k">if</span> <span class="n">found</span><span class="p">[</span><span class="s2">"escape"</span><span class="p">]:</span>
-            <span class="k">return</span> <span class="n">found</span><span class="p">[</span><span class="s2">"escape"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">found</span><span class="p">[</span><span class="s2">"escape"</span><span class="p">]:</span>  <span class="c1"># never syntax: a selector or value holding one is not read</span>
+            <span class="k">return</span> <span class="s2">"</span><span class="se">\x01</span><span class="s2">"</span>
         <span class="k">if</span> <span class="n">found</span><span class="p">[</span><span class="s2">"string"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="s1">'""'</span>
         <span class="k">return</span> <span class="s2">"url()"</span> <span class="k">if</span> <span class="n">found</span><span class="p">[</span><span class="s2">"url"</span><span class="p">]</span> <span class="k">else</span> <span class="s2">" "</span>
 
     <span class="n">text</span> <span class="o">=</span> <span class="n">_CSS_INERT</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="n">blank</span><span class="p">,</span> <span class="n">css</span><span class="p">)</span>
     <span class="n">found</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
-    <span class="n">depth</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">body_at</span><span class="p">,</span> <span class="n">prelude</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">""</span>
+    <span class="n">depth</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">prelude</span><span class="p">,</span> <span class="n">nest</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="mi">0</span>
+    <span class="n">own</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># the rule's own declarations, nested rules left out</span>
     <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">ch</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
-        <span class="k">if</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">"{"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">ch</span> <span class="ow">in</span> <span class="s2">"(["</span><span class="p">:</span>  <span class="c1"># a brace inside brackets or parentheses is not a block</span>
+            <span class="n">nest</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">elif</span> <span class="n">ch</span> <span class="ow">in</span> <span class="s2">")]"</span> <span class="ow">and</span> <span class="n">nest</span><span class="p">:</span>
+            <span class="n">nest</span> <span class="o">-=</span> <span class="mi">1</span>
+        <span class="k">elif</span> <span class="n">nest</span><span class="p">:</span>
+            <span class="k">pass</span>
+        <span class="k">elif</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">"{"</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">depth</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-                <span class="n">prelude</span><span class="p">,</span> <span class="n">body_at</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span>
+                <span class="n">prelude</span><span class="p">,</span> <span class="n">own</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="p">[]</span>
             <span class="n">depth</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">continue</span>
         <span class="k">elif</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">"}"</span> <span class="ow">and</span> <span class="n">depth</span><span class="p">:</span>
             <span class="n">depth</span> <span class="o">-=</span> <span class="mi">1</span>
             <span class="k">if</span> <span class="n">depth</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-                <span class="n">body</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">body_at</span><span class="p">:</span><span class="n">i</span><span class="p">]</span>
-                <span class="n">start</span> <span class="o">=</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span>
-                <span class="k">if</span> <span class="n">prelude</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"@"</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_HIDING_STYLE</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">body</span><span class="p">):</span>
+                <span class="n">start</span><span class="p">,</span> <span class="n">nest</span> <span class="o">=</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span>
+                <span class="k">if</span> <span class="n">prelude</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"@"</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_hides</span><span class="p">(</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">own</span><span class="p">)):</span>
                     <span class="k">continue</span>
                 <span class="k">for</span> <span class="n">selector</span> <span class="ow">in</span> <span class="n">prelude</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">):</span>
                     <span class="k">if</span> <span class="n">m</span> <span class="o">:=</span> <span class="n">_SIMPLE_CLASS_SELECTOR</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">selector</span><span class="o">.</span><span class="n">strip</span><span class="p">()):</span>
                         <span class="n">found</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
-        <span class="k">elif</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">";"</span> <span class="ow">and</span> <span class="n">depth</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">elif</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">";"</span> <span class="ow">and</span> <span class="n">depth</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"@"</span><span class="p">):</span>
             <span class="n">start</span> <span class="o">=</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span>  <span class="c1"># an at-rule without a block (@import ...) ends here</span>
+        <span class="k">if</span> <span class="n">depth</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">own</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ch</span><span class="p">)</span>
     <span class="k">return</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">found</span><span class="p">)</span></div>
 
 
@@ -546,7 +585,9 @@
             <span class="n">found</span> <span class="o">=</span> <span class="n">_first_attrs</span><span class="p">(</span><span class="n">attrs</span><span class="p">)</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">noscript</span><span class="p">:</span>
                 <span class="k">return</span>
-            <span class="k">if</span> <span class="n">tag</span> <span class="o">==</span> <span class="s2">"noscript"</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">_STYLE_INERT_TAGS</span><span class="p">:</span>  <span class="c1"># a browser reads what follows as text, up to the end tag</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">set_cdata_mode</span><span class="p">(</span><span class="n">tag</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">tag</span> <span class="o">==</span> <span class="s2">"noscript"</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">noscript</span> <span class="o">=</span> <span class="kc">True</span>
             <span class="k">elif</span> <span class="n">tag</span> <span class="o">==</span> <span class="s2">"template"</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">templates</span> <span class="o">+=</span> <span class="mi">1</span>
@@ -587,7 +628,10 @@
     <span class="n">collector</span><span class="o">.</span><span class="n">feed</span><span class="p">(</span><span class="n">page</span><span class="p">)</span>
     <span class="n">collector</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
     <span class="n">collector</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>  <span class="c1"># a &lt;style&gt; left open runs to the end of the page</span>
-    <span class="n">sheets</span> <span class="o">+=</span> <span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="nb">map</span><span class="p">(</span><span class="n">load_stylesheet</span><span class="p">,</span> <span class="n">hrefs</span><span class="p">))</span>
+    <span class="n">sheets</span> <span class="o">+=</span> <span class="p">(</span>
+        <span class="n">sheet</span><span class="p">[:</span><span class="n">max_chars</span><span class="p">]</span> <span class="k">if</span> <span class="n">max_chars</span> <span class="k">else</span> <span class="n">sheet</span>
+        <span class="k">for</span> <span class="n">sheet</span> <span class="ow">in</span> <span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="nb">map</span><span class="p">(</span><span class="n">load_stylesheet</span><span class="p">,</span> <span class="n">hrefs</span><span class="p">))</span>
+    <span class="p">)</span>
     <span class="c1"># each sheet on its own: a brace or comment left open in one cannot swallow the next</span>
     <span class="k">return</span> <span class="nb">frozenset</span><span class="p">()</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="o">*</span><span class="nb">map</span><span class="p">(</span><span class="n">hidden_classes_from_css</span><span class="p">,</span> <span class="n">sheets</span><span class="p">))</span></div>
 
@@ -1188,7 +1232,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=59e51ddd"></script>
+</div><script src="../../_static/documentation_options.js?v=f0a569bb"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
