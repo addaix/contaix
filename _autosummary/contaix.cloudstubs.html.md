@@ -61,7 +61,7 @@ the file’s data is not on this disk (it is fetched when read).
 * **Type:**
   macOS `SF_DATALESS`
 
-### contaix.cloudstubs.read_pointer(path, , max_bytes=65536)
+### contaix.cloudstubs.read_pointer(path, `*`, max_bytes=65536)
 
 The `doc_id` of a JSON pointer file (a `.gdoc`); `{}` when it has none or is
 not small JSON. Nothing else is kept: pointers also hold an account email and a URL

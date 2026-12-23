@@ -52,7 +52,7 @@ Returns markdown text if content was found, None otherwise.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### contaix.web.extract_site_nav(url, , html=None)
+### contaix.web.extract_site_nav(url, `*`, html=None)
 
 Extract navigation structure from a documentation site.
 
@@ -72,7 +72,7 @@ Tries, in order:
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### contaix.web.fetch_llms_full(url, , timeout=30)
+### contaix.web.fetch_llms_full(url, `*`, timeout=30)
 
 Fetch a publisher-provided single-doc bundle if available.
 
@@ -83,7 +83,7 @@ Returns the markdown text, or `None` if no bundle was found.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### contaix.web.fetch_nextjs_rsc(url, , cache_dir=None, force=False, timeout=30)
+### contaix.web.fetch_nextjs_rsc(url, `*`, cache_dir=None, force=False, timeout=30)
 
 Fetch page content via Next.js RSC flight endpoint.
 
@@ -101,7 +101,7 @@ would otherwise require JavaScript rendering.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.web.fetch_page(url, , cache_dir=None, force=False, timeout=30)
+### contaix.web.fetch_page(url, `*`, cache_dir=None, force=False, timeout=30)
 
 Fetch a page’s HTML content, with optional disk caching.
 
@@ -115,7 +115,7 @@ Fetch a page’s HTML content, with optional disk caching.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.web.fetch_pages(urls, , cache_dir=None, force=False, verbose=False)
+### contaix.web.fetch_pages(urls, `*`, cache_dir=None, force=False, verbose=False)
 
 Fetch multiple pages with caching.
 
@@ -125,7 +125,7 @@ Pages that fail to fetch are skipped with a warning.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### contaix.web.find_llms_full_url(url, , timeout=30)
+### contaix.web.find_llms_full_url(url, `*`, timeout=30)
 
 Probe for a publisher-provided single-doc bundle.
 
@@ -196,7 +196,7 @@ flavors:
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### contaix.web.rsc_tree_to_markdown(node, , \_registry=None, \_depth=0)
+### contaix.web.rsc_tree_to_markdown(node, `*`, \_registry=None, \_depth=0)
 
 Recursively extract markdown from a React Server Component tree node.
 
@@ -212,7 +212,7 @@ are resolved via `_registry` (from [`parse_rsc_flight()`](#contaix.web.parse_rsc
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.web.site_to_markdown(url, , cache_dir=None, output_file=None, tab_filter=None, page_fetcher=None, content_extractor=None, section_separator='\\n\\n---\\n\\n', collapse_blank_lines=True, use_llms_full=True, verbose=False)
+### contaix.web.site_to_markdown(url, `*`, cache_dir=None, output_file=None, tab_filter=None, page_fetcher=None, content_extractor=None, section_separator='\\n\\n---\\n\\n', collapse_blank_lines=True, use_llms_full=True, verbose=False)
 
 Download a documentation site and produce a single aggregated markdown.
 

@@ -46,7 +46,7 @@ a `SKILL.md` file.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
-### contaix.skills.install_skills(packages=('contaix', 'dn', 'pdfdol'), , force=False, verbose=True)
+### contaix.skills.install_skills(packages=('contaix', 'dn', 'pdfdol'), `*`, force=False, verbose=True)
 
 Create symlinks in `~/.claude/skills/` for discovered skills.
 
@@ -59,7 +59,7 @@ Create symlinks in `~/.claude/skills/` for discovered skills.
 
 CLI entry point: discover and install skills.
 
-### contaix.skills.uninstall_skills(packages=('contaix', 'dn', 'pdfdol'), , verbose=True)
+### contaix.skills.uninstall_skills(packages=('contaix', 'dn', 'pdfdol'), `*`, verbose=True)
 
 Remove symlinks created by [`install_skills()`](#contaix.skills.install_skills).
 

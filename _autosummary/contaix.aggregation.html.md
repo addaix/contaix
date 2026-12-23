@@ -7,7 +7,7 @@ Tools for aggregating contexts
 | [`aggregate_store`](#contaix.aggregation.aggregate_store)(store, \*[, ...])   | Aggregates and processes text files from a store.   |
 |--------------------------------------------------------------------------------------|-----------------------------------------------------|
 
-### contaix.aggregation.aggregate_store(store, , min_number_of_duplicated_lines=None, max_num_characters=None, exclude=None, chk_size=None, egress=None, \*\*store_aggregate_kwargs)
+### contaix.aggregation.aggregate_store(store, `*`, min_number_of_duplicated_lines=None, max_num_characters=None, exclude=None, chk_size=None, egress=None, \*\*store_aggregate_kwargs)
 
 Aggregates and processes text files from a store.
 

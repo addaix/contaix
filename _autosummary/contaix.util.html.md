@@ -63,7 +63,7 @@ Check if the given path is a URL.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### contaix.util.remove_improperly_double_newlines(string, , copy_to_clipboard=True)
+### contaix.util.remove_improperly_double_newlines(string, `*`, copy_to_clipboard=True)
 
 Remove improperly double newlines from a string.
 
@@ -135,7 +135,7 @@ keyword argument `copy_to_clipboard` is truthy.
 The wrapped function must accept a parameter named `string`. It may also
 accept a keyword-only parameter named `copy_to_clipboard` (default True).
 
-### contaix.util.url_to_contents(url, , kind='binary', timeout=10)
+### contaix.util.url_to_contents(url, `*`, kind='binary', timeout=10)
 
 Fetch the content from a URL.
 

@@ -353,12 +353,22 @@
 <span class="c1">#: what a browser accepts for each property: a value it does not accept is dropped, so it</span>
 <span class="c1">#: never overrides an earlier one (``display:none;display:blockx`` hides)</span>
 <span class="n">_VALID_VALUES</span> <span class="o">=</span> <span class="p">{</span>
-    <span class="s2">"display"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"</span><span class="si">{</span><span class="n">_CSS_WIDE</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_FUNCTION</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">v</span><span class="p">))</span>
-    <span class="ow">or</span> <span class="p">(</span><span class="mi">0</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">split</span><span class="p">())</span> <span class="o">&lt;=</span> <span class="mi">3</span> <span class="ow">and</span> <span class="nb">set</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">split</span><span class="p">())</span> <span class="o">&lt;=</span> <span class="n">_DISPLAY_WORDS</span><span class="p">),</span>
-    <span class="s2">"visibility"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"visible|hidden|collapse|</span><span class="si">{</span><span class="n">_CSS_WIDE</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_FUNCTION</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">v</span><span class="p">)),</span>
-    <span class="s2">"font-size"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span>
-        <span class="sa">rf</span><span class="s2">"</span><span class="si">{</span><span class="n">_LENGTH</span><span class="si">}</span><span class="s2">|(?:xx?x?-)?(?:small|large)|medium|smaller|larger|math|</span><span class="si">{</span><span class="n">_CSS_WIDE</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_FUNCTION</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">v</span><span class="p">)),</span>
-    <span class="s2">"opacity"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"</span><span class="si">{</span><span class="n">_LENGTH</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_WIDE</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_FUNCTION</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">v</span><span class="p">)),</span>
+    <span class="s2">"display"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="p">(</span>
+        <span class="nb">bool</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"</span><span class="si">{</span><span class="n">_CSS_WIDE</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_FUNCTION</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">v</span><span class="p">))</span>
+        <span class="ow">or</span> <span class="p">(</span><span class="mi">0</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">split</span><span class="p">())</span> <span class="o">&lt;=</span> <span class="mi">3</span> <span class="ow">and</span> <span class="nb">set</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">split</span><span class="p">())</span> <span class="o">&lt;=</span> <span class="n">_DISPLAY_WORDS</span><span class="p">)</span>
+    <span class="p">),</span>
+    <span class="s2">"visibility"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span>
+        <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"visible|hidden|collapse|</span><span class="si">{</span><span class="n">_CSS_WIDE</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_FUNCTION</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span>
+    <span class="p">),</span>
+    <span class="s2">"font-size"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span>
+        <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span>
+            <span class="sa">rf</span><span class="s2">"</span><span class="si">{</span><span class="n">_LENGTH</span><span class="si">}</span><span class="s2">|(?:xx?x?-)?(?:small|large)|medium|smaller|larger|math|</span><span class="si">{</span><span class="n">_CSS_WIDE</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_FUNCTION</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">v</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="p">),</span>
+    <span class="s2">"opacity"</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span>
+        <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"</span><span class="si">{</span><span class="n">_LENGTH</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_WIDE</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">_CSS_FUNCTION</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span>
+    <span class="p">),</span>
 <span class="p">}</span>
 
 
@@ -511,13 +521,17 @@
         <span class="k">if</span> <span class="n">frames</span> <span class="ow">and</span> <span class="n">outer</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">prelude</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"@"</span><span class="p">):</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">frames</span><span class="p">:</span>  <span class="c1"># a top-level at-rule's rules are not read (as before nesting)</span>
+            <span class="k">if</span> <span class="p">(</span>
+                <span class="ow">not</span> <span class="n">frames</span>
+            <span class="p">):</span>  <span class="c1"># a top-level at-rule's rules are not read (as before nesting)</span>
                 <span class="k">return</span> <span class="kc">None</span>
             <span class="n">name</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">query</span> <span class="o">=</span> <span class="n">prelude</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">" "</span><span class="p">)</span>
             <span class="n">name</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
             <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"media"</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">outer</span> <span class="k">if</span> <span class="n">_for_screen</span><span class="p">({</span><span class="s2">"media"</span><span class="p">:</span> <span class="n">query</span><span class="p">})</span> <span class="k">else</span> <span class="kc">None</span>
-            <span class="k">return</span> <span class="n">outer</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"supports"</span><span class="p">,</span> <span class="s2">"layer"</span><span class="p">,</span> <span class="s2">"container"</span><span class="p">,</span> <span class="s2">"scope"</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="n">outer</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"supports"</span><span class="p">,</span> <span class="s2">"layer"</span><span class="p">,</span> <span class="s2">"container"</span><span class="p">,</span> <span class="s2">"scope"</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="s2">"&amp;"</span> <span class="ow">in</span> <span class="n">prelude</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">prelude</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"&amp;"</span><span class="p">,</span> <span class="n">outer</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">if</span> <span class="n">outer</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">prelude</span>
@@ -546,7 +560,9 @@
                 <span class="n">frames</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">i</span><span class="p">])</span>
                 <span class="n">start</span> <span class="o">=</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span>
             <span class="k">elif</span> <span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"@"</span><span class="p">):</span>
-                <span class="n">start</span> <span class="o">=</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span>  <span class="c1"># an at-rule without a block (@import ...) ends here; elsewhere a top-level ; is prelude</span>
+                <span class="n">start</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span>
+                <span class="p">)</span>  <span class="c1"># an at-rule without a block (@import ...) ends here; elsewhere a top-level ; is prelude</span>
     <span class="k">return</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">found</span><span class="p">)</span></div>
 
 
@@ -1308,7 +1324,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=b7c92933"></script>
+</div><script src="../../_static/documentation_options.js?v=1e895d55"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -2,7 +2,6 @@
 
 > Tools to make contexts for AI
 
-
 ## Pages in this subsection
 
 - [contaix](contaix.html.md): Tools to make contexts (knowledge bases for AI agents)

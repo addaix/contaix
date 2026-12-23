@@ -52,12 +52,12 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 Manages aggregation and saves of the code of local packages
 
-#### multiple_pkgs_code(name=None, pkgs=(), , pkg_secion_marker='#', section_sepator='\\n\\n\\n')
+#### multiple_pkgs_code(name=None, pkgs=(), `*`, pkg_secion_marker='#', section_sepator='\\n\\n\\n')
 
 Aggregates the code of multiple local packages in separate sections.
 Saves the result to a file if a name is provided.
 
-#### save_multiple_pkgs_code(name=None, pkgs=(), , pkg_secion_marker='#', section_sepator='\\n\\n\\n')
+#### save_multiple_pkgs_code(name=None, pkgs=(), `*`, pkg_secion_marker='#', section_sepator='\\n\\n\\n')
 
 Aggregates the code of multiple local packages in separate sections.
 Saves the result to a file if a name is provided.
@@ -253,7 +253,7 @@ Returns True if and only if name is the name of a local package.
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### contaix.code.iter_pruned_aggregate_lines(lines, , exclude=('(^|/)node_modules/', '(^|/)\\\\.git/', '(^|/)bower_components/', '(^|/)(dist|build|out|target|\\\\.next|\\\\.nuxt|\\\\.turbo|\\\\.cache|\\\\.parcel-cache|coverage|_\_pycache_\_|\\\\.pytest_cache|\\\\.mypy_cache|\\\\.tox|\\\\.venv|venv|site-packages|vendor)/', '(^|/)(package-lock\\\\.json|yarn\\\\.lock|pnpm-lock\\\\.yaml|npm-shrinkwrap\\\\.json|poetry\\\\.lock|Pipfile\\\\.lock|Cargo\\\\.lock|composer\\\\.lock|Gemfile\\\\.lock|go\\\\.sum)$', '\\\\.min\\\\.(js|mjs|cjs|css)$', '\\\\.(js|mjs|cjs|css)\\\\.map$', '\\\\.map$'), header_prefix='## ', fence='\`\`\`', on_drop=None)
+### contaix.code.iter_pruned_aggregate_lines(lines, `*`, exclude=('(^|/)node_modules/', '(^|/)\\\\.git/', '(^|/)bower_components/', '(^|/)(dist|build|out|target|\\\\.next|\\\\.nuxt|\\\\.turbo|\\\\.cache|\\\\.parcel-cache|coverage|_\_pycache_\_|\\\\.pytest_cache|\\\\.mypy_cache|\\\\.tox|\\\\.venv|venv|site-packages|vendor)/', '(^|/)(package-lock\\\\.json|yarn\\\\.lock|pnpm-lock\\\\.yaml|npm-shrinkwrap\\\\.json|poetry\\\\.lock|Pipfile\\\\.lock|Cargo\\\\.lock|composer\\\\.lock|Gemfile\\\\.lock|go\\\\.sum)$', '\\\\.min\\\\.(js|mjs|cjs|css)$', '\\\\.(js|mjs|cjs|css)\\\\.map$', '\\\\.map$'), header_prefix='## ', fence='\`\`\`', on_drop=None)
 
 Stream `lines` of an aggregated-code markdown, yielding only the lines that
 belong to sections whose header path does *not* match `exclude`.
@@ -325,7 +325,8 @@ files.
   * **exclude** – Sections to drop (see `iter_pruned_aggregate_lines`).
   * **egress** ([`Union`](https://docs.python.org/3/library/typing.html#typing.Union)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]) – What to do with the result. The default (`identity`) returns the
     pruned markdown as a string. Pass a filepath string to stream the result to
-    that file (memory-safe for huge inputs) and return the filepath.
+    that file (memory-safe for huge inputs) and return the filepath. It may
+    be the file `src` names: it is written once all of `src` is read.
   * **header_prefix** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – Aggregate format markers (see `iter_pruned_aggregate_lines`).
   * **fence** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – Aggregate format markers (see `iter_pruned_aggregate_lines`).
   * **on_drop** ([`Optional`](https://docs.python.org/3/library/typing.html#typing.Optional)[[`Callable`](https://docs.python.org/3/library/typing.html#typing.Callable)[[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)], [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]) – Optional callback invoked with each dropped section’s path.
@@ -342,7 +343,7 @@ files.
 False
 ```
 
-### contaix.code.repomix_packer(rootdir, , compress=False)
+### contaix.code.repomix_packer(rootdir, `*`, compress=False)
 
 Pack `rootdir` with [repomix](https://github.com/yamadashy/repomix) (MIT, Node).
 

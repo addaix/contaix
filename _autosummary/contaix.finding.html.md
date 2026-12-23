@@ -129,7 +129,7 @@ True
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis), [`Iterable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterable)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### contaix.finding.document_reader(, converters=None, max_bytes=2000000, max_convert_bytes=50000000, binary_suffixes=frozenset({'doc', 'docx', 'epub', 'key', 'numbers', 'odp', 'ods', 'odt', 'pages', 'pdf', 'ppt', 'pptx', 'rtf', 'xls', 'xlsx', 'zip'}))
+### contaix.finding.document_reader(`*`, converters=None, max_bytes=2000000, max_convert_bytes=50000000, binary_suffixes=frozenset({'doc', 'docx', 'epub', 'key', 'numbers', 'odp', 'ods', 'odt', 'pages', 'pdf', 'ppt', 'pptx', 'rtf', 'xls', 'xlsx', 'zip'}))
 
 The default `read_text`: plain text as [`read_text_file()`](#contaix.finding.read_text_file) does, and for a
 suffix that `converters` knows (PDF, Word, Excel, PowerPoint, notebooks) the
@@ -189,7 +189,7 @@ per ring.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-### contaix.finding.judge_sample(manifest, judge, , n=20, seed=0, rings=('core',), log_path=None)
+### contaix.finding.judge_sample(manifest, judge, `*`, n=20, seed=0, rings=('core',), log_path=None)
 
 Measure precision: draw `n` entries of the given `rings` (fixed `seed`, so
 the same sample is drawn again), ask `judge(entry) -> relevant` and record it.
@@ -217,7 +217,7 @@ index, so on a Mac prefer [`default_searcher()`](#contaix.finding.default_search
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### contaix.finding.read_text_file(path, , max_bytes=2000000)
+### contaix.finding.read_text_file(path, `*`, max_bytes=2000000)
 
 The start of `path` (at most `max_bytes`) decoded as text; “” for a binary
 file (PDF, Office…: pass a `read_text` that extracts their text) or an

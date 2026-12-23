@@ -79,7 +79,7 @@ ways that no class list captures (positioning, colour, ids).
 * **Return type:**
   [`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
-### contaix.htmlmd.html5lib_normalize(text, , max_chars=100000)
+### contaix.htmlmd.html5lib_normalize(text, `*`, max_chars=100000)
 
 Re-read `text` the way a browser does (the HTML5 tokenizer and tree builder of
 `html5lib`) and write it back as html the stdlib parser reads the same way.
@@ -111,7 +111,7 @@ list is still built by html5lib first (`max_chars` bounds it).
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.htmlmd.html_to_clean_markdown(html, , body_width=0, ignore_images=True, include_links=True, sanitize=False, normalize=None, hidden_classes=(), \*\*markdownify_options)
+### contaix.htmlmd.html_to_clean_markdown(html, `*`, body_width=0, ignore_images=True, include_links=True, sanitize=False, normalize=None, hidden_classes=(), \*\*markdownify_options)
 
 Convert HTML to clean markdown (via `markdownify`, MIT-licensed).
 

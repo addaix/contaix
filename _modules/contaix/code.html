@@ -256,6 +256,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">importlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Union</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Iterable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">types</span><span class="w"> </span><span class="kn">import</span> <span class="n">ModuleType</span>
 
@@ -703,7 +705,8 @@
 <span class="sd">        exclude: Sections to drop (see ``iter_pruned_aggregate_lines``).</span>
 <span class="sd">        egress: What to do with the result. The default (``identity``) returns the</span>
 <span class="sd">            pruned markdown as a string. Pass a filepath string to stream the result to</span>
-<span class="sd">            that file (memory-safe for huge inputs) and return the filepath.</span>
+<span class="sd">            that file (memory-safe for huge inputs) and return the filepath. It may</span>
+<span class="sd">            be the file ``src`` names: it is written once all of ``src`` is read.</span>
 <span class="sd">        header_prefix, fence: Aggregate format markers (see ``iter_pruned_aggregate_lines``).</span>
 <span class="sd">        on_drop: Optional callback invoked with each dropped section's path.</span>
 
@@ -726,11 +729,24 @@
     <span class="p">)</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">egress</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
         <span class="n">out_path</span> <span class="o">=</span> <span class="n">fullpath</span><span class="p">(</span><span class="n">egress</span><span class="p">)</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">out_path</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">f</span><span class="o">.</span><span class="n">writelines</span><span class="p">(</span><span class="n">pruned</span><span class="p">)</span>
+        <span class="n">_write_lines_once_read</span><span class="p">(</span><span class="n">out_path</span><span class="p">,</span> <span class="n">pruned</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">out_path</span>
     <span class="k">return</span> <span class="n">egress</span><span class="p">(</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">pruned</span><span class="p">))</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_lines_once_read</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">lines</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write ``lines`` to ``path``, which is opened only once all of them are read.</span>
+
+<span class="sd">    They wait in a temporary file, so ``lines`` may come from ``path`` itself, and an</span>
+<span class="sd">    error while reading them leaves it as it was. The system's temporary folder needs</span>
+<span class="sd">    room for all of them.</span>
+<span class="sd">    """</span>
+    <span class="k">with</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">TemporaryFile</span><span class="p">(</span><span class="s2">"w+"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span> <span class="k">as</span> <span class="n">staged</span><span class="p">:</span>
+        <span class="n">staged</span><span class="o">.</span><span class="n">writelines</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span>
+        <span class="n">staged</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copyfileobj</span><span class="p">(</span><span class="n">staged</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_resolve_lines</span><span class="p">(</span><span class="n">src</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -1157,7 +1173,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=b7c92933"></script>
+</div><script src="../../_static/documentation_options.js?v=1e895d55"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

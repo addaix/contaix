@@ -16,14 +16,14 @@ Work with urls
 | [`remove_hyperlink_crap`](#contaix.urls.remove_hyperlink_crap)([string, ...])              | Remove unwanted hyperlinks and citations from a string.            |
 | [`verify_urls`](#contaix.urls.verify_urls)([src])                                | Verifies URLs in a markdown string by checking their status codes. |
 
-### contaix.urls.download_articles(md_string=None, save_dir='/home/runner/Downloads', , save_non_pdf=False, verbose=True)
+### contaix.urls.download_articles(md_string=None, save_dir='/home/runner/Downloads', `*`, save_non_pdf=False, verbose=True)
 
 Download PDF articles from markdown text. Wrapper around `pdfdol.download`.
 
 If `md_string` is None, reads from clipboard (requires pyperclip).
 See `pdfdol.download.download_articles` for full documentation.
 
-### contaix.urls.download_articles_by_section(md_string=None, rootdir=None, save_non_pdf=False, , section_marker='###')
+### contaix.urls.download_articles_by_section(md_string=None, rootdir=None, save_non_pdf=False, `*`, section_marker='###')
 
 Download articles by markdown section. Wrapper around `pdfdol.download`.
 
