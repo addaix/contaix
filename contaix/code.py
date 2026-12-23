@@ -465,7 +465,8 @@ def _write_lines_once_read(path: str, lines: Iterable[str]) -> None:
     """Write ``lines`` to ``path``, which is opened only once all of them are read.
 
     They wait in a temporary file, so ``lines`` may come from ``path`` itself, and an
-    error while reading them leaves it as it was.
+    error while reading them leaves it as it was. The system's temporary folder needs
+    room for all of them.
     """
     with tempfile.TemporaryFile("w+", newline="") as staged:
         staged.writelines(lines)
