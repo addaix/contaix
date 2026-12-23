@@ -3,6 +3,8 @@
 from typing import Mapping
 import os
 import importlib
+import stat
+import tempfile
 from typing import Any, Union, Callable, Optional, Iterable
 from types import ModuleType
 
@@ -430,7 +432,8 @@ def prune_code_aggregate(
         exclude: Sections to drop (see ``iter_pruned_aggregate_lines``).
         egress: What to do with the result. The default (``identity``) returns the
             pruned markdown as a string. Pass a filepath string to stream the result to
-            that file (memory-safe for huge inputs) and return the filepath.
+            that file (memory-safe for huge inputs) and return the filepath. It may
+            be the file ``src`` names: the output takes its place once complete.
         header_prefix, fence: Aggregate format markers (see ``iter_pruned_aggregate_lines``).
         on_drop: Optional callback invoked with each dropped section's path.
 
@@ -453,10 +456,33 @@ def prune_code_aggregate(
     )
     if isinstance(egress, str):
         out_path = fullpath(egress)
-        with open(out_path, "w") as f:
-            f.writelines(pruned)
+        _write_lines_when_complete(out_path, pruned)
         return out_path
     return egress("".join(pruned))
+
+
+def _write_lines_when_complete(path: str, lines: Iterable[str]) -> None:
+    """Write ``lines`` to ``path``; an existing file keeps its content until all are written.
+
+    They go to a temporary file beside it, which then takes its place (and its mode;
+    a link stays a link). A new file, or something that is no regular file such as a
+    device, is written to directly.
+    """
+    path = os.path.realpath(path)
+    if not os.path.isfile(path):
+        with open(path, "w") as f:
+            f.writelines(lines)
+        return
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".pruned-")
+    try:
+        with open(fd, "w") as f:
+            f.writelines(lines)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 def _resolve_lines(src: Union[str, Iterable[str]]) -> Iterable[str]:

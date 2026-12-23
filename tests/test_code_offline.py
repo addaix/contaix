@@ -1,5 +1,7 @@
 """contaix.code pure helpers (addaix/contaix#31): pruning, exclusion predicates, section detection, fences."""
 
+import os
+
 import pytest
 
 from contaix.code import (
@@ -77,3 +79,54 @@ def test_fence_language_and_fenced_item_longer_fence():
     assert fence_language("LICENSE") == ""
     item = fenced_item("doc.md", "```py\nx\n```")
     assert item.splitlines()[2].startswith("````")
+
+
+def _pruned():
+    return prune_code_aggregate(AGG, exclude=["^node_modules/"])
+
+
+@pytest.mark.parametrize("as_lines", [False, True])
+def test_prune_a_file_onto_itself(tmp_path, as_lines):
+    target = tmp_path / "agg.md"
+    target.write_text(AGG)
+    if as_lines:
+        with open(target) as src:
+            lines = iter(src.readlines())
+    else:
+        lines = str(target)
+    out = prune_code_aggregate(lines, exclude=["^node_modules/"], egress=str(target))
+    assert out == str(target)
+    assert target.read_text() == _pruned()
+    assert [p.name for p in tmp_path.iterdir()] == ["agg.md"]
+
+
+def test_prune_that_stops_midway_leaves_the_output_as_it_was(tmp_path):
+    target = tmp_path / "out.md"
+    target.write_text("earlier")
+
+    def lines():
+        yield "## pkg/mod.py\n"
+        raise RuntimeError("stop")
+
+    with pytest.raises(RuntimeError, match="stop"):
+        prune_code_aggregate(lines(), egress=str(target))
+    assert target.read_text() == "earlier"
+    assert [p.name for p in tmp_path.iterdir()] == ["out.md"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes and links")
+def test_prune_keeps_the_mode_and_the_link_of_its_output(tmp_path):
+    real = tmp_path / "real.md"
+    real.write_text(AGG)
+    real.chmod(0o640)
+    link = tmp_path / "link.md"
+    link.symlink_to(real)
+    prune_code_aggregate(str(link), exclude=["^node_modules/"], egress=str(link))
+    assert link.is_symlink() and real.read_text() == _pruned()
+    assert real.stat().st_mode & 0o777 == 0o640
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/null"), reason="no /dev/null")
+def test_prune_writes_to_a_device():
+    assert prune_code_aggregate(AGG, egress="/dev/null") == "/dev/null"
+    assert not os.path.isfile("/dev/null")
