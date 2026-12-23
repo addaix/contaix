@@ -3,6 +3,8 @@
 from typing import Mapping
 import os
 import importlib
+import shutil
+import tempfile
 from typing import Any, Union, Callable, Optional, Iterable
 from types import ModuleType
 
@@ -430,7 +432,8 @@ def prune_code_aggregate(
         exclude: Sections to drop (see ``iter_pruned_aggregate_lines``).
         egress: What to do with the result. The default (``identity``) returns the
             pruned markdown as a string. Pass a filepath string to stream the result to
-            that file (memory-safe for huge inputs) and return the filepath.
+            that file (memory-safe for huge inputs) and return the filepath. It may
+            be the file ``src`` names: it is written once all of ``src`` is read.
         header_prefix, fence: Aggregate format markers (see ``iter_pruned_aggregate_lines``).
         on_drop: Optional callback invoked with each dropped section's path.
 
@@ -453,10 +456,23 @@ def prune_code_aggregate(
     )
     if isinstance(egress, str):
         out_path = fullpath(egress)
-        with open(out_path, "w") as f:
-            f.writelines(pruned)
+        _write_lines_once_read(out_path, pruned)
         return out_path
     return egress("".join(pruned))
+
+
+def _write_lines_once_read(path: str, lines: Iterable[str]) -> None:
+    """Write ``lines`` to ``path``, which is opened only once all of them are read.
+
+    They wait in a temporary file, so ``lines`` may come from ``path`` itself, and an
+    error while reading them leaves it as it was. The system's temporary folder needs
+    room for all of them.
+    """
+    with tempfile.TemporaryFile("w+", newline="") as staged:
+        staged.writelines(lines)
+        staged.seek(0)
+        with open(path, "w") as f:
+            shutil.copyfileobj(staged, f)
 
 
 def _resolve_lines(src: Union[str, Iterable[str]]) -> Iterable[str]:
