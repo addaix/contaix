@@ -1105,28 +1105,6 @@
     <span class="k">return</span> <span class="n">restored</span>
 
 
-<span class="c1">#: text made only of ``*``, ``_`` and spaces: next to the converter's own markers it would fuse</span>
-<span class="c1">#: into a rule or into emphasis (``&lt;b&gt;*&lt;/b&gt;`` is ``*****``)</span>
-<span class="n">_EMPHASIS_ONLY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\s*_]*[*_][\s*_]*"</span><span class="p">)</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_text_escape</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-    <span class="c1"># TODO: drop this wrapper when scraped fixes the double escape (thorwhalen/scraped#49)</span>
-<span class="w">    </span><span class="sd">""":func:`scraped.html_markdown.narrow_text_escape`, with a lone ``*`` or ``_`` escaped once.</span>
-
-<span class="sd">    ``narrow_text_escape`` escapes such text and then escapes the backslash it just wrote,</span>
-<span class="sd">    which leaves a visible backslash and a live ``*``. Everything else is its own work.</span>
-
-<span class="sd">    &gt;&gt;&gt; _text_escape("*"), _text_escape(" _ * "), _text_escape("a * b")</span>
-<span class="sd">    ('\\\\*', ' \\\\_ \\\\* ', 'a * b')</span>
-<span class="sd">    &gt;&gt;&gt; _text_escape("[x]")</span>
-<span class="sd">    '\\\\[x\\\\]'</span>
-<span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">_EMPHASIS_ONLY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[*_]"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">\g&lt;0&gt;"</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">narrow_text_escape</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
-
-
 <span class="n">_FENCE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?P&lt;mark&gt;`{3,}|~{3,})(?P&lt;info&gt;.*)"</span><span class="p">)</span>
 <span class="n">_LIST_MARKER</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?:[-*+]|\d{1,9}[.)])[ \t]"</span><span class="p">)</span>
 
@@ -1281,7 +1259,7 @@
             <span class="n">markdownify_options</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"text_escape"</span><span class="p">)</span>
         <span class="p">):</span>
             <span class="n">markdownify_options</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"escape_misc"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-            <span class="n">markdownify_options</span><span class="p">[</span><span class="s2">"text_escape"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_text_escape</span>
+            <span class="n">markdownify_options</span><span class="p">[</span><span class="s2">"text_escape"</span><span class="p">]</span> <span class="o">=</span> <span class="n">narrow_text_escape</span>
     <span class="n">html</span><span class="p">,</span> <span class="n">list_code</span> <span class="o">=</span> <span class="n">_stash_list_code</span><span class="p">(</span><span class="n">html</span><span class="p">)</span>
     <span class="n">markdown</span> <span class="o">=</span> <span class="n">html_to_markdown_str</span><span class="p">(</span>
         <span class="n">html</span><span class="p">,</span>
@@ -1324,7 +1302,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=9778b3d8"></script>
+</div><script src="../../_static/documentation_options.js?v=7f5bf268"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

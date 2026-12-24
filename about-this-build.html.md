@@ -1,17 +1,17 @@
 # About this build
 
-This documentation was built on **2026-12-24 17:17 UTC** from commit f94637e on branch main, for **contaix 0.0.53** (from pyproject.toml).
+This documentation was built on **2026-12-24 17:22 UTC** from commit 27c22c1 on branch main, for **contaix 0.0.54** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.53) is behind the latest release on PyPI (0.0.54): `pip install contaix` gives newer code than these docs describe.
+- The documented version (0.0.54) is behind the latest release on PyPI (0.0.55): `pip install contaix` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | f94637e8960f607227b3c68c4f59321bdd83dce4 |
+| Commit              | 27c22c131c0cf0b621208bcb28113007e236b1dd |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -22,9 +22,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/contaix                                                                |
-| Run          | 51632306708                                                                   |
+| Run          | 51633080730                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | f94637e8960f607227b3c68c4f59321bdd83dce4 (in the history of the built commit) |
+| Event commit | 27c22c131c0cf0b621208bcb28113007e236b1dd (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +49,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.54, newer than the documented version (0.0.53).
+Latest release: 0.0.55, newer than the documented version (0.0.54).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout f94637e8960f607227b3c68c4f59321bdd83dce4
+git checkout 27c22c131c0cf0b621208bcb28113007e236b1dd
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

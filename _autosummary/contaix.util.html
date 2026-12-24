@@ -269,6 +269,8 @@
 <li><p>File saving utilities (save_to_file_and_return_file)</p></li>
 <li><p>Basic helper functions (identity)</p></li>
 </ul>
+<p><code class="docutils literal notranslate"><span class="pre">is_url</span></code> and <code class="docutils literal notranslate"><span class="pre">save_to_file_and_return_file</span></code> are those of <code class="docutils literal notranslate"><span class="pre">dn.util</span></code>, imported on first
+use: importing <code class="docutils literal notranslate"><span class="pre">dn</span></code> loads the notebook tooling, which takes seconds.</p>
 <p class="rubric">Functions</p>
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
@@ -279,14 +281,8 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#contaix.util.identity" title="contaix.util.identity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">identity</span></code></a>(x)</p></td>
 <td><p>Returns the input unchanged.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#contaix.util.is_url" title="contaix.util.is_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_url</span></code></a>(path)</p></td>
-<td><p>Check if the given path is a URL.</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#contaix.util.remove_improperly_double_newlines" title="contaix.util.remove_improperly_double_newlines"><code class="xref py py-obj docutils literal notranslate"><span class="pre">remove_improperly_double_newlines</span></code></a>(string, *)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#contaix.util.remove_improperly_double_newlines" title="contaix.util.remove_improperly_double_newlines"><code class="xref py py-obj docutils literal notranslate"><span class="pre">remove_improperly_double_newlines</span></code></a>(string, *)</p></td>
 <td><p>Remove improperly double newlines from a string.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#contaix.util.save_to_file_and_return_file" title="contaix.util.save_to_file_and_return_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_to_file_and_return_file</span></code></a>([obj, encoder, key])</p></td>
-<td><p>Save <code class="code docutils literal notranslate"><span class="pre">encoder(obj)</span></code> to a file using a random name in <code class="code docutils literal notranslate"><span class="pre">rootdir</span></code> (or a temp directory if not provided).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#contaix.util.source_first_arg_from_clipboard_if_none" title="contaix.util.source_first_arg_from_clipboard_if_none"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_first_arg_from_clipboard_if_none</span></code></a>(func)</p></td>
 <td><p>Decorator that sources a <code class="code docutils literal notranslate"><span class="pre">string</span></code> argument from the clipboard when it's None and copies the function's return value back to the clipboard when the keyword argument <code class="code docutils literal notranslate"><span class="pre">copy_to_clipboard</span></code> is truthy.</p></td>
@@ -338,23 +334,6 @@
 </dd></dl>
 
 <dl class="py function">
-<dt class="sig sig-object py" id="contaix.util.is_url">
-<span class="sig-prename descclassname"><span class="pre">contaix.util.</span></span><span class="sig-name descname"><span class="pre">is_url</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/contaix/util.html#is_url"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#contaix.util.is_url" title="Link to this definition">¶</a></dt>
-<dd><p>Check if the given path is a URL.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>path</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span>) – Path to check</p>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>True if the path is a URL, False otherwise</p>
-</dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py function">
 <dt class="sig sig-object py" id="contaix.util.remove_improperly_double_newlines">
 <span class="sig-prename descclassname"><span class="pre">contaix.util.</span></span><span class="sig-name descname"><span class="pre">remove_improperly_double_newlines</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">string</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">copy_to_clipboard</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/contaix/util.html#remove_improperly_double_newlines"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#contaix.util.remove_improperly_double_newlines" title="Link to this definition">¶</a></dt>
 <dd><p>Remove improperly double newlines from a string.</p>
@@ -375,51 +354,6 @@ transform, adding clipboard integration via the decorator.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">text</span> <span class="o">=</span> <span class="s2">"This is a test.</span><span class="se">\n\n</span><span class="s2">This should be one newline.</span><span class="se">\n</span><span class="s2">  </span><span class="se">\n</span><span class="s2">This too."</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">remove_improperly_double_newlines</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">copy_to_clipboard</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">assert</span> <span class="n">result</span> <span class="o">==</span> <span class="s1">'This is a test.</span><span class="se">\n\n</span><span class="s1">This should be one newline.</span><span class="se">\n</span><span class="s1">This too.'</span>
-</pre></div>
-</div>
-</dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="contaix.util.save_to_file_and_return_file">
-<span class="sig-prename descclassname"><span class="pre">contaix.util.</span></span><span class="sig-name descname"><span class="pre">save_to_file_and_return_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">obj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">encoder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">identity&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/contaix/util.html#save_to_file_and_return_file"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#contaix.util.save_to_file_and_return_file" title="Link to this definition">¶</a></dt>
-<dd><p>Save <code class="code docutils literal notranslate"><span class="pre">encoder(obj)</span></code> to a file using a random name in <code class="code docutils literal notranslate"><span class="pre">rootdir</span></code> (or a temp directory if not provided).
-Returns the full path to the saved file.
-If <code class="code docutils literal notranslate"><span class="pre">obj</span></code> is None, returns a partial function with preconfigured <code class="code docutils literal notranslate"><span class="pre">encoder</span></code> and
-<code class="code docutils literal notranslate"><span class="pre">rootdir</span></code>.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>obj</strong> – The object to save. If None, return a partial function.</p></li>
-<li><p><strong>encoder</strong> – A function to encode the object into text or bytes. Defaults to identity.</p></li>
-<li><p><strong>key</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> | <a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a></span>) – The key (by default, filepath) to write to.
-If None, a temporary file is created.
-If a string starting with ‘*’, the ‘*’ is replaced with a unique temporary filename.
-If a string that has a ‘*’ somewhere in the middle, what’s on the left of if is used as a directory
-and the ‘*’ is replaced with a unique temporary filename. For example
-‘/tmp/*_file.ext’ would be replaced with ‘/tmp/oiu8fj9873_file.ext’.
-If a callable, it will be called with obj as input to get the key. One use case
-is to use a function that generates a key based on the object.</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Full path to the saved file, or a partial function if <code class="code docutils literal notranslate"><span class="pre">obj</span></code> is None.</p>
-</dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a></p>
-</dd>
-</dl>
-<p class="rubric">Examples</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">filepath</span> <span class="o">=</span> <span class="n">save_to_file_and_return_file</span><span class="p">(</span><span class="s2">"hello world"</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">Path</span><span class="p">(</span><span class="n">filepath</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span>
-<span class="go">'hello world'</span>
-</pre></div>
-</div>
-<p>The default encoder is identity, so you can save binary data as well:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">filepath</span> <span class="o">=</span> <span class="n">save_to_file_and_return_file</span><span class="p">(</span><span class="sa">b</span><span class="s2">"binary data"</span><span class="p">,</span> <span class="n">encoder</span><span class="o">=</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">Path</span><span class="p">(</span><span class="n">filepath</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
-<span class="go">b'binary data'</span>
 </pre></div>
 </div>
 </dd></dl>
@@ -511,9 +445,7 @@ accept a keyword-only parameter named <code class="code docutils literal notrans
 <li><a class="reference internal" href="#">contaix.util</a><ul>
 <li><a class="reference internal" href="#contaix.util.fullpath"><code class="docutils literal notranslate"><span class="pre">fullpath()</span></code></a></li>
 <li><a class="reference internal" href="#contaix.util.identity"><code class="docutils literal notranslate"><span class="pre">identity()</span></code></a></li>
-<li><a class="reference internal" href="#contaix.util.is_url"><code class="docutils literal notranslate"><span class="pre">is_url()</span></code></a></li>
 <li><a class="reference internal" href="#contaix.util.remove_improperly_double_newlines"><code class="docutils literal notranslate"><span class="pre">remove_improperly_double_newlines()</span></code></a></li>
-<li><a class="reference internal" href="#contaix.util.save_to_file_and_return_file"><code class="docutils literal notranslate"><span class="pre">save_to_file_and_return_file()</span></code></a></li>
 <li><a class="reference internal" href="#contaix.util.source_first_arg_from_clipboard_if_none"><code class="docutils literal notranslate"><span class="pre">source_first_arg_from_clipboard_if_none()</span></code></a></li>
 <li><a class="reference internal" href="#contaix.util.url_to_contents"><code class="docutils literal notranslate"><span class="pre">url_to_contents()</span></code></a></li>
 </ul>
@@ -527,7 +459,7 @@ accept a keyword-only parameter named <code class="code docutils literal notrans
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=9778b3d8"></script>
+</div><script src="../_static/documentation_options.js?v=7f5bf268"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

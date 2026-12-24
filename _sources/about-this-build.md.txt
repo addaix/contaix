@@ -5,19 +5,19 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-24 17:17 UTC** from commit <a href="https://github.com/addaix/contaix/commit/f94637e8960f607227b3c68c4f59321bdd83dce4"><code>f94637e</code></a> on branch <code>main</code>, for **contaix 0.0.53** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-24 17:22 UTC** from commit <a href="https://github.com/addaix/contaix/commit/27c22c131c0cf0b621208bcb28113007e236b1dd"><code>27c22c1</code></a> on branch <code>main</code>, for **contaix 0.0.54** (from <code>pyproject.toml</code>).
 
 :::{warning}
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.53) is behind the latest release on PyPI (0.0.54): `pip install contaix` gives newer code than these docs describe.
+- The documented version (0.0.54) is behind the latest release on PyPI (0.0.55): `pip install contaix` gives newer code than these docs describe.
 :::
 
 ## Source
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/addaix/contaix/commit/f94637e8960f607227b3c68c4f59321bdd83dce4"><code>f94637e8960f607227b3c68c4f59321bdd83dce4</code></a> |
+| Commit | <a href="https://github.com/addaix/contaix/commit/27c22c131c0cf0b621208bcb28113007e236b1dd"><code>27c22c131c0cf0b621208bcb28113007e236b1dd</code></a> |
 | Branch | <code>main</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -28,9 +28,9 @@ The documentation and the package may be misaligned:
 | | |
 |---|---|
 | Repository | <code>addaix/contaix</code> |
-| Run | <a href="https://github.com/addaix/contaix/actions/runs/51632306708">51632306708</a> |
+| Run | <a href="https://github.com/addaix/contaix/actions/runs/51633080730">51633080730</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>f94637e8960f607227b3c68c4f59321bdd83dce4</code> (in the history of the built commit) |
+| Event commit | <code>27c22c131c0cf0b621208bcb28113007e236b1dd</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -55,13 +55,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/contaix/0.0.54/">0.0.54</a>, newer than the documented version (0.0.53).
+Latest release: <a href="https://pypi.org/project/contaix/0.0.55/">0.0.55</a>, newer than the documented version (0.0.54).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout f94637e8960f607227b3c68c4f59321bdd83dce4
+git checkout 27c22c131c0cf0b621208bcb28113007e236b1dd
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

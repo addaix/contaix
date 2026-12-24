@@ -259,17 +259,16 @@
 <span class="sd">- URL detection and content retrieval (is_url, url_to_contents)</span>
 <span class="sd">- File saving utilities (save_to_file_and_return_file)</span>
 <span class="sd">- Basic helper functions (identity)</span>
-<span class="sd">"""</span>
 
-<span class="c1"># TODO: A lot of these were for contaix.markdown, which has moved to dn.src. Get rid of unnecessary definitions</span>
+<span class="sd">``is_url`` and ``save_to_file_and_return_file`` are those of ``dn.util``, imported on first</span>
+<span class="sd">use: importing ``dn`` loads the notebook tooling, which takes seconds.</span>
+<span class="sd">"""</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">inspect</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Union</span><span class="p">,</span> <span class="n">Optional</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dol</span><span class="w"> </span><span class="kn">import</span> <span class="n">written_key</span>
 
 <span class="c1"># Re-export selected names from scraped at the contaix namespace level.</span>
 <span class="c1"># These are loaded lazily because scraped pulls in hubcap, which raises</span>
@@ -282,14 +281,23 @@
     <span class="s2">"scrape_multiple_sites"</span><span class="p">,</span>
     <span class="s2">"acquire_content"</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="n">_DN_REEXPORTS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"is_url"</span><span class="p">,</span> <span class="s2">"save_to_file_and_return_file"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="fm">__getattr__</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">_DN_REEXPORTS</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">dn.util</span>
+
+        <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">dn</span><span class="o">.</span><span class="n">util</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">_SCRAPED_REEXPORTS</span><span class="p">:</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">scraped</span>
 
         <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">scraped</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
     <span class="k">raise</span> <span class="ne">AttributeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"module </span><span class="si">{</span><span class="vm">__name__</span><span class="si">!r}</span><span class="s2"> has no attribute </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="fm">__dir__</span><span class="p">():</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">([</span><span class="o">*</span><span class="nb">globals</span><span class="p">(),</span> <span class="o">*</span><span class="n">_DN_REEXPORTS</span><span class="p">,</span> <span class="o">*</span><span class="n">_SCRAPED_REEXPORTS</span><span class="p">])</span>
 
 
 <div class="viewcode-block" id="identity">
@@ -333,22 +341,6 @@
 
 
 
-<div class="viewcode-block" id="is_url">
-<a class="viewcode-back" href="../../_autosummary/contaix.util.html#contaix.util.is_url">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">is_url</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Check if the given path is a URL.</span>
-
-<span class="sd">    Args:</span>
-<span class="sd">        path (str): Path to check</span>
-
-<span class="sd">    Returns:</span>
-<span class="sd">        bool: True if the path is a URL, False otherwise</span>
-<span class="sd">    """</span>
-    <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"http://"</span><span class="p">,</span> <span class="s2">"https://"</span><span class="p">))</span></div>
-
-
-
 <span class="n">DFLT_URL_TO_CONTENTS_KIND</span> <span class="o">=</span> <span class="s2">"binary"</span>
 <span class="n">DFLT_URL_TO_CONTENTS_TIMEOUT</span> <span class="o">=</span> <span class="mi">10</span>  <span class="c1"># seconds</span>
 
@@ -382,51 +374,6 @@
         <span class="k">return</span> <span class="n">response</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Invalid kind. Use 'text', 'binary', or 'response'."</span><span class="p">)</span></div>
-
-
-
-<div class="viewcode-block" id="save_to_file_and_return_file">
-<a class="viewcode-back" href="../../_autosummary/contaix.util.html#contaix.util.save_to_file_and_return_file">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">save_to_file_and_return_file</span><span class="p">(</span>
-    <span class="n">obj</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">encoder</span><span class="o">=</span><span class="n">identity</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Callable</span> <span class="o">=</span> <span class="kc">None</span>
-<span class="p">):</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Save `encoder(obj)` to a file using a random name in `rootdir` (or a temp directory if not provided).</span>
-<span class="sd">    Returns the full path to the saved file.</span>
-<span class="sd">    If `obj` is None, returns a partial function with preconfigured `encoder` and</span>
-<span class="sd">    `rootdir`.</span>
-
-<span class="sd">    Args:</span>
-<span class="sd">        obj: The object to save. If None, return a partial function.</span>
-<span class="sd">        encoder: A function to encode the object into text or bytes. Defaults to identity.</span>
-<span class="sd">        key: The key (by default, filepath) to write to.</span>
-<span class="sd">            If None, a temporary file is created.</span>
-<span class="sd">            If a string starting with '*', the '*' is replaced with a unique temporary filename.</span>
-<span class="sd">            If a string that has a '*' somewhere in the middle, what's on the left of if is used as a directory</span>
-<span class="sd">            and the '*' is replaced with a unique temporary filename. For example</span>
-<span class="sd">            '/tmp/*_file.ext' would be replaced with '/tmp/oiu8fj9873_file.ext'.</span>
-<span class="sd">            If a callable, it will be called with obj as input to get the key. One use case</span>
-<span class="sd">            is to use a function that generates a key based on the object.</span>
-
-<span class="sd">    Returns:</span>
-<span class="sd">        str: Full path to the saved file, or a partial function if `obj` is None.</span>
-
-<span class="sd">    Examples:</span>
-
-<span class="sd">    &gt;&gt;&gt; from pathlib import Path</span>
-<span class="sd">    &gt;&gt;&gt; filepath = save_to_file_and_return_file("hello world")</span>
-<span class="sd">    &gt;&gt;&gt; import os</span>
-<span class="sd">    &gt;&gt;&gt; Path(filepath).read_text()</span>
-<span class="sd">    'hello world'</span>
-
-<span class="sd">    The default encoder is identity, so you can save binary data as well:</span>
-
-<span class="sd">    &gt;&gt;&gt; filepath = save_to_file_and_return_file(b"binary data", encoder=lambda x: x)</span>
-<span class="sd">    &gt;&gt;&gt; Path(filepath).read_bytes()</span>
-<span class="sd">    b'binary data'</span>
-<span class="sd">    """</span>
-    <span class="c1"># Note: Yes, it's just written_key from dol, but with a context-sensitive name</span>
-    <span class="k">return</span> <span class="n">written_key</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">encoder</span><span class="o">=</span><span class="n">encoder</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">key</span><span class="p">)</span></div>
 
 
 
@@ -542,7 +489,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=9778b3d8"></script>
+</div><script src="../../_static/documentation_options.js?v=7f5bf268"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
