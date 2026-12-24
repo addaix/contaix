@@ -178,4 +178,5 @@ Or switch to the `contaix-web-aggregate` skill for full manual control.
 | `content_extractor` | auto | Custom `(content) -> markdown` function |
 | `collapse_blank_lines` | `True` | Collapse triple+ newlines to double |
 | `use_llms_full` | `True` | Probe for a `/llms-full.txt` publisher bundle first |
+| `force` | `False` | Fetch every page again, even if cached (cached pages never expire) |
 | `verbose` | `False` | Print progress |
