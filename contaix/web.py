@@ -178,7 +178,7 @@ def _extract_nextjs_nav(html: str, *, base_url: str) -> dict | None:
 # that Sphinx makes, and files to download or look at.
 _NOT_DOCS = re.compile(
     r"/_(sources|static|images|downloads|modules)/"
-    r"|/(genindex|py-modindex)(\.html|/)?$"
+    r"|/(genindex|py-modindex)(\.html|/)?$|/search\.html$"
     r"|\.(pdf|epub|docx?|xlsx?|pptx?|zip|gz|tgz|bz2|xz|7z|tar|whl|exe|dmg|png|jpe?g"
     r"|gif|svg|webp|ico|mp[34]|webm|mov|wav)$",
     re.IGNORECASE,
@@ -215,20 +215,24 @@ def _extract_html_nav(html: str, *, page_url: str, start_url: str) -> dict:
     if base:
         link_base = resolve(base["href"]) or page_url
 
+    # Sphinx's bar of "next", "previous" and "index"
+    bars = soup.find_all("div", class_="related", role="navigation")
+    in_a_bar = {id(a) for bar in bars for a in bar.find_all("a")}
+
     for a in soup.find_all("a", href=True):
-        if not a["href"].strip() or a["href"].strip().startswith(("#", "?")):
+        if id(a) in in_a_bar or a["href"].strip().startswith(("#", "?")):
+            continue
+        if not a["href"].strip():
             continue
         full_url = resolve(a["href"])
         parsed_href = urlparse(full_url)
         path = parsed_href.path
 
         # Only include links under a doc prefix on the same domain
-        if parsed_href.netloc not in hosts or path in seen or _NOT_DOCS.search(path):
+        if parsed_href.netloc not in hosts or path in seen:
             continue
         doc_prefix = next((p for p in doc_prefixes if path.startswith(p)), None)
-        if doc_prefix is None:
-            continue
-        if a.find_parent(class_="related"):  # Sphinx's "next", "previous", "index"
+        if doc_prefix is None or _NOT_DOCS.search(path, len(doc_prefix) - 1):
             continue
 
         title = a.get_text(strip=True)
@@ -1157,7 +1161,10 @@ def site_to_markdown(
     # Detect if this is a Next.js site (check the first page's HTML)
     _is_nextjs = False
     if page_fetcher is None:
-        test_html = fetch_page(pages[0]["url"], cache_dir=cache_dir, force=force)
+        try:
+            test_html = fetch_page(pages[0]["url"], cache_dir=cache_dir, force=force)
+        except requests.RequestException:  # one dead link does not stop the site
+            test_html = ""
         _is_nextjs = is_nextjs_site(test_html)
         if verbose and _is_nextjs:
             print("Detected Next.js site - using RSC flight endpoint")

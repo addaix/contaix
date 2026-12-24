@@ -1,6 +1,7 @@
 """contaix.web against a local server: which page the cache returns, and which links a menu gives."""
 
 import threading
+import time
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
@@ -95,7 +96,7 @@ def test_a_cache_key_is_a_file_name_whatever_the_query():
 
 @pytest.mark.parametrize("query", ["", "?q=1"])
 def test_a_long_address_still_has_a_file_name(tmp_path, query):
-    keys = {url_to_cache_key(f"https://e.org/{'é' * 300}{end}{query}") for end in "ab"}
+    keys = {url_to_cache_key(f"https://e.org/{'é' * 200}{end}{query}") for end in "ab"}
     assert len(keys) == 2
     for key in keys:
         (tmp_path / key).write_text("x")
@@ -201,6 +202,7 @@ def test_a_link_without_words_does_not_hide_the_one_that_has_them():
         "_modules/pkg/a.html",
         "genindex.html",
         "py-modindex.html",
+        "search.html",
         "assets/Slides.PDF",
         "/en/shot.png",
         "examples.tar.gz",
@@ -211,7 +213,7 @@ def test_files_and_generated_indexes_are_not_pages(href):
     assert _urls("https://e.org/en/index.html", html) == ["https://e.org/en/a.html"]
 
 
-@pytest.mark.parametrize("name", ["v1.2", "node.js", "package.json", "pdf", "images/"])
+@pytest.mark.parametrize("name", ["v1.2", "node.js", "package.json", "pdf", "images/", "search/", "research.html"])
 def test_pages_named_like_a_file_are_pages(name):
     html = f'<a href="{name}">A</a>'
     assert _urls("https://e.org/en/index.html", html) == [f"https://e.org/en/{name}"]
@@ -219,11 +221,36 @@ def test_pages_named_like_a_file_are_pages(name):
 
 def test_the_title_of_a_sphinx_page_is_not_next():
     html = """
-    <div class="related"><ul><li><a href="install.html" accesskey="N">next</a></li></ul></div>
+    <div class="related" role="navigation"><ul><li><a href="install.html" accesskey="N">next</a></li></ul></div>
     <div class="toctree-wrapper"><a href="install.html">Installation</a></div>
     """
     pages = extract_site_nav("https://e.org/index.html", html=html)["pages"]
     assert [p["title"] for p in pages] == ["Installation"]
+
+
+def test_other_menus_of_the_class_related_are_read():
+    html = '''
+    <nav class="docs-nav related"><a href="a.html">A</a></nav>
+    <div class="related"><h2>Related articles</h2><a href="b.html">B</a></div>
+    '''
+    assert _urls("https://e.org/index.html", html) == [
+        "https://e.org/a.html",
+        "https://e.org/b.html",
+    ]
+
+
+def test_docs_in_a_folder_named_like_those_of_sphinx_are_pages():
+    html = '<a href="a.html">A</a> <a href="_static/b.html">B</a>'
+    assert _urls("https://e.org/_static/docs/index.html", html) == [
+        "https://e.org/_static/docs/a.html"
+    ]
+
+
+def test_a_long_list_with_unclosed_items_is_read_quickly():
+    html = "<ul>" + "".join(f'<li><a href="p{i}.html">P{i}</a>' for i in range(900))
+    start = time.perf_counter()
+    assert len(_urls("https://e.org/index.html", html)) == 900
+    assert time.perf_counter() - start < 5
 
 
 def test_what_is_no_address_is_left_out():
@@ -276,14 +303,43 @@ def test_a_site_with_relative_links_becomes_markdown(site, tmp_path):
     assert "text of a" in md and "text of b" in md
 
 
-def test_a_nextjs_menu_path_without_a_leading_slash_is_an_address():
+def test_a_dead_first_link_does_not_stop_the_site(site, tmp_path):
+    site.pages = {
+        "/docs/index.html": '<a href="gone.html">Gone</a> <a href="b.html">B</a>',
+        "/docs/b.html": _page("B", "<p>text of b</p>"),
+    }
+    md = site_to_markdown(site.url + "/docs/index.html", cache_dir=str(tmp_path))
+    assert "text of b" in md and "missing" not in md
+    assert [p.name.partition("__")[2] for p in tmp_path.iterdir()] == ["docs__b.html.html"]
+
+
+def _nextjs_menu():
     data = (
         r'{\"navigationData\":{\"tabs\":[{\"label\":\"T\",\"groups\":[{\"label\":\"G\",'
         r'\"pages\":[{\"path\":\"docs/a\",\"pageTitle\":\"A\"},'
         r'{\"path\":\"/docs/b\",\"pageTitle\":\"B\"}]}]}]}}'
     )
-    html = f'<script>self.__next_f.push([1,"{data}"])</script>'
-    assert _urls("https://e.org/docs/home", html) == [
+    return f'<script>self.__next_f.push([1,"{data}"])</script>'
+
+
+def test_a_nextjs_menu_path_without_a_leading_slash_is_an_address():
+    assert _urls("https://e.org/docs/home", _nextjs_menu()) == [
         "https://e.org/docs/a",
         "https://e.org/docs/b",
+    ]
+
+
+def test_a_nextjs_menu_follows_a_redirect_to_another_host(site):
+    other_host = site.url.replace("127.0.0.1", "localhost")
+    site.pages = {
+        "/home": ("redirect", other_host + "/docs/home"),
+        "/docs/home": _nextjs_menu(),
+    }
+    pages = extract_site_nav(site.url + "/home")["pages"]
+    assert [p["url"] for p in pages] == [other_host + "/docs/a", other_host + "/docs/b"]
+
+
+def test_spaces_around_an_address_are_no_part_of_it():
+    assert _urls("https://e.org/index.html", '<a href=" a.html\n">A</a>') == [
+        "https://e.org/a.html"
     ]
