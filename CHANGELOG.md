@@ -6,6 +6,10 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/);
 each section corresponds to a git version tag (which is also the release
 published to PyPI). Entries are commit subjects and PR titles, verbatim.
 
+## [0.0.55] - 2026-12-24
+
+- Helpers that dn and scraped have are taken from there ([#63](https://github.com/addaix/contaix/pull/63))
+
 ## [0.0.54] - 2026-12-24
 
 - Menus with relative links are read; pages that differ in their query are cached apart ([#61](https://github.com/addaix/contaix/pull/61))
