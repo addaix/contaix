@@ -93,10 +93,7 @@ def extract_site_nav(url: str, *, html: str = None) -> dict:
         return nav
 
     # Strategy 2: Generic HTML link extraction
-    doc_prefix = _doc_prefix(url)
-    if not parsed.path.startswith(doc_prefix):  # redirected out of it
-        doc_prefix = _doc_prefix(page_url)
-    return _extract_html_nav(html, page_url=page_url, doc_prefix=doc_prefix)
+    return _extract_html_nav(html, page_url=page_url, start_url=url)
 
 
 def _doc_prefix(url: str) -> str:
@@ -177,46 +174,61 @@ def _extract_nextjs_nav(html: str, *, base_url: str) -> dict | None:
     return None
 
 
-# Folders of a Sphinx site that hold files, not pages.
-_SPHINX_FILE_FOLDERS = ("/_sources/", "/_static/", "/_images/", "/_downloads/")
+# What a menu links to besides pages of documentation: the folders and the indexes
+# that Sphinx makes, and files to download or look at.
+_NOT_DOCS = re.compile(
+    r"/_(sources|static|images|downloads|modules)/"
+    r"|/(genindex|py-modindex)(\.html|/)?$"
+    r"|\.(pdf|epub|docx?|xlsx?|pptx?|zip|gz|tgz|bz2|xz|7z|tar|whl|exe|dmg|png|jpe?g"
+    r"|gif|svg|webp|ico|mp[34]|webm|mov|wav)$",
+    re.IGNORECASE,
+)
 
 
-def _extract_html_nav(html: str, *, page_url: str, doc_prefix: str) -> dict:
+def _extract_html_nav(html: str, *, page_url: str, start_url: str) -> dict:
     """Extract navigation from HTML links as a fallback.
 
-    Finds the ``<a>`` links to pages of the same site whose path starts with
-    ``doc_prefix`` and orders them by first occurrence. Relative links are resolved
-    against ``page_url``, the address ``html`` was read from (or the page's own
-    ``<base>``). Links within the page itself (``#section``) are not pages.
+    Finds the ``<a>`` links to pages next to or under ``start_url``, on the same site,
+    and orders them by first occurrence. Relative links are resolved against
+    ``page_url``, the address ``html`` was read from, or the page's own ``<base>``.
+    Where the two addresses differ (a redirect), links next to either are taken.
+    Links within the page itself (``#section``) are not pages.
     """
     from bs4 import BeautifulSoup
 
-    parsed_page = urlparse(page_url)
+    hosts = {urlparse(url).netloc for url in (page_url, start_url)}
+    doc_prefixes = (_doc_prefix(page_url), _doc_prefix(start_url))
+
     soup = BeautifulSoup(html, "html.parser")
     base = soup.find("base", href=True)
-    link_base = urljoin(page_url, base["href"].strip()) if base else page_url
+    link_base = page_url
     seen = set()
     pages = []
 
-    for a in soup.find_all("a", href=True):
-        href = a["href"].strip()
-        if not href or href.startswith(("#", "?")):
-            continue
+    def resolve(href):
+        """The address of a link, without its fragment; '' when it is not one."""
         try:
-            full_url = urldefrag(urljoin(link_base, href)).url
-            parsed_href = urlparse(full_url)
-        except ValueError:  # not an address, e.g. "http://[x"
-            continue
+            return urldefrag(urljoin(link_base, href.strip())).url
+        except ValueError:  # e.g. "http://[x"
+            return ""
 
-        # Only include links under the doc prefix on the same domain
-        if parsed_href.scheme not in ("http", "https"):
+    if base:
+        link_base = resolve(base["href"]) or page_url
+
+    for a in soup.find_all("a", href=True):
+        if not a["href"].strip() or a["href"].strip().startswith(("#", "?")):
             continue
-        if parsed_href.netloc != parsed_page.netloc:
-            continue
+        full_url = resolve(a["href"])
+        parsed_href = urlparse(full_url)
         path = parsed_href.path
-        if not path.startswith(doc_prefix):
+
+        # Only include links under a doc prefix on the same domain
+        if parsed_href.netloc not in hosts or path in seen or _NOT_DOCS.search(path):
             continue
-        if path in seen or any(folder in path for folder in _SPHINX_FILE_FOLDERS):
+        doc_prefix = next((p for p in doc_prefixes if path.startswith(p)), None)
+        if doc_prefix is None:
+            continue
+        if a.find_parent(class_="related"):  # Sphinx's "next", "previous", "index"
             continue
 
         title = a.get_text(strip=True)
@@ -234,6 +246,7 @@ def _extract_html_nav(html: str, *, page_url: str, doc_prefix: str) -> dict:
             }
         )
 
+    parsed_page = urlparse(page_url)
     return {
         "base_url": f"{parsed_page.scheme}://{parsed_page.netloc}",
         "tabs": [],
@@ -256,6 +269,7 @@ def _infer_group_from_path(path: str, prefix: str) -> str:
 
 
 _CACHE_DIGEST_LENGTH = 12  # hex digits: enough to tell the pages of a site apart
+_CACHE_KEY_BYTES = 255  # what most file systems store
 
 
 def url_to_cache_key(url: str) -> str:
@@ -264,8 +278,8 @@ def url_to_cache_key(url: str) -> str:
     >>> url_to_cache_key('https://example.com/docs/en/foo')
     'example.com__docs__en__foo.html'
 
-    Where that name leaves out a part of the address (its query, for one) or could
-    stand for another path, a digest of the address keeps the two apart:
+    Where that name leaves out a part of the address (its query, for one), could stand
+    for another path or is too long, a digest of the address keeps the two apart:
 
     >>> url_to_cache_key('https://example.com/docs?page=2')
     'example.com__docs~69f58c98e21a.html'
@@ -275,10 +289,13 @@ def url_to_cache_key(url: str) -> str:
     parsed = urlparse(url)
     path = parsed.path.rstrip("/")
     name = (parsed.netloc + path).replace("/", "__").replace(":", "_")
-    if parsed.query or parsed.params or re.search(r"__|_/|/_|:", path):
+    room = _CACHE_KEY_BYTES - len(".html")
+    is_ambiguous = parsed.query or parsed.params or re.search(r"__|_/|:", path)
+    if is_ambiguous or len(name.encode()) > room:
         address = f"{parsed.netloc}{path};{parsed.params}?{parsed.query}"
         digest = hashlib.sha256(address.encode()).hexdigest()
-        name += "~" + digest[:_CACHE_DIGEST_LENGTH]
+        end = "~" + digest[:_CACHE_DIGEST_LENGTH]
+        name = name.encode()[: room - len(end)].decode(errors="ignore") + end
     return name + ".html"
 
 

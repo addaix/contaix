@@ -93,24 +93,53 @@ def test_a_cache_key_is_a_file_name_whatever_the_query():
     assert len(key) < 100
 
 
+@pytest.mark.parametrize("query", ["", "?q=1"])
+def test_a_long_address_still_has_a_file_name(tmp_path, query):
+    keys = {url_to_cache_key(f"https://e.org/{'é' * 300}{end}{query}") for end in "ab"}
+    assert len(keys) == 2
+    for key in keys:
+        (tmp_path / key).write_text("x")
+    longest_plain = "x" * (255 - len("e.org__.html"))
+    assert url_to_cache_key(f"https://e.org/{longest_plain}") == f"e.org__{longest_plain}.html"
+
+
+def test_an_rsc_page_is_cached_under_its_own_name(site, tmp_path):
+    site.pages = {"/x.html": "html", "/x.html/y": "other"}
+    for target in site.pages:
+        fetch_nextjs_rsc(site.url + target, cache_dir=str(tmp_path))
+    names = sorted(p.name.partition("__")[2] for p in tmp_path.iterdir())
+    assert names == ["x.html.rsc", "x.html__y.rsc"]
+
+
 def test_plain_addresses_keep_the_cache_key_they_had():
     assert url_to_cache_key("https://e.org/docs/a_b#part") == "e.org__docs__a_b.html"
     assert url_to_cache_key("http://h:8080/a/") == "h_8080__a.html"
 
 
-def test_site_to_markdown_reads_the_cache_unless_forced(site, tmp_path):
-    kwargs = dict(cache_dir=str(tmp_path), use_llms_full=False)
-    site.pages = {
-        "/docs/home": '<a href="/docs/a">A</a>',
-        "/docs/a": _page("A", "<p>first text</p>"),
-    }
-    assert "first text" in site_to_markdown(site.url + "/docs/home", **kwargs)
-    site.pages["/docs/a"] = _page("A", "<p>second text</p>")
-    assert "first text" in site_to_markdown(site.url + "/docs/home", **kwargs)
-    forced = site_to_markdown(site.url + "/docs/home", force=True, **kwargs)
-    assert "second text" in forced and "first text" not in forced
-    # what was fetched again is what the cache now holds
-    assert "second text" in site_to_markdown(site.url + "/docs/home", **kwargs)
+@pytest.mark.parametrize("kind", ["html", "nextjs"])
+def test_site_to_markdown_reads_the_cache_unless_forced(site, tmp_path, kind):
+    def publish(edition):
+        for name in "ab":
+            text = f"{edition} text of {name}"
+            page = _page(name, f"<p>{text}</p>")
+            if kind == "nextjs":
+                page = f'1:["$","article",null,{{"children":["$","p",null,{{"children":"{text} {WORDS}"}}]}}]'
+                page += '\n2:"self.__next_f.push"'
+            site.pages[f"/docs/{name}"] = page
+
+    def read(**kwargs):
+        url = site.url + "/docs/home"
+        md = site_to_markdown(url, cache_dir=str(tmp_path), use_llms_full=False, **kwargs)
+        return [e for e in ("first", "second") for n in "ab" if f"{e} text of {n}" in md]
+
+    site.pages = {"/docs/home": '<a href="/docs/a">A</a> <a href="/docs/b">B</a>'}
+    publish("first")
+    assert read() == ["first", "first"]
+    publish("second")
+    assert read() == ["first", "first"]
+    assert read(force=True) == ["second", "second"]
+    publish("third")
+    assert read() == ["second", "second"]  # what was fetched again is cached
 
 
 # --- the links of a menu ----------------------------------------------------
@@ -162,9 +191,44 @@ def test_a_link_without_words_does_not_hide_the_one_that_has_them():
     assert [p["title"] for p in pages] == ["A"]
 
 
-def test_the_page_sources_sphinx_links_to_are_not_pages():
-    html = '<a href="a.html">A</a> <a href="_sources/index.rst.txt">Page source</a>'
+@pytest.mark.parametrize(
+    "href",
+    [
+        "_sources/index.rst.txt",
+        "_static/a.html",
+        "_images/a.html",
+        "_downloads/1f/a.py",
+        "_modules/pkg/a.html",
+        "genindex.html",
+        "py-modindex.html",
+        "assets/Slides.PDF",
+        "/en/shot.png",
+        "examples.tar.gz",
+    ],
+)
+def test_files_and_generated_indexes_are_not_pages(href):
+    html = f'<a href="a.html">A</a> <a href="{href}">Other</a>'
     assert _urls("https://e.org/en/index.html", html) == ["https://e.org/en/a.html"]
+
+
+@pytest.mark.parametrize("name", ["v1.2", "node.js", "package.json", "pdf", "images/"])
+def test_pages_named_like_a_file_are_pages(name):
+    html = f'<a href="{name}">A</a>'
+    assert _urls("https://e.org/en/index.html", html) == [f"https://e.org/en/{name}"]
+
+
+def test_the_title_of_a_sphinx_page_is_not_next():
+    html = """
+    <div class="related"><ul><li><a href="install.html" accesskey="N">next</a></li></ul></div>
+    <div class="toctree-wrapper"><a href="install.html">Installation</a></div>
+    """
+    pages = extract_site_nav("https://e.org/index.html", html=html)["pages"]
+    assert [p["title"] for p in pages] == ["Installation"]
+
+
+def test_what_is_no_address_is_left_out():
+    html = '<base href="http://[x"><a href="http://[y">Y</a> <a href="a.html">A</a>'
+    assert _urls("https://e.org/index.html", html) == ["https://e.org/a.html"]
 
 
 def test_relative_links_follow_the_address_a_redirect_leads_to(site):
@@ -183,6 +247,23 @@ def test_docs_that_moved_are_read_where_they_are_now(site):
     }
     pages = extract_site_nav(site.url + "/old/home")["pages"]
     assert [p["path"] for p in pages] == ["/new/a.html"]
+
+
+def test_links_next_to_either_end_of_a_redirect_are_taken(site):
+    other_host = site.url.replace("127.0.0.1", "localhost")
+    site.pages = {
+        "/guide/home": ("redirect", other_host + "/en/guide/home"),
+        "/en/guide/home": f"""
+            <a href="/guide/a">A</a> <a href="b">B</a> <a href="{site.url}/guide/c/d">C</a>
+            <a href="/en/blog">Blog</a>
+        """,
+    }
+    pages = extract_site_nav(site.url + "/guide/home")["pages"]
+    assert [(p["url"], p["group"]) for p in pages] == [
+        (other_host + "/guide/a", ""),
+        (other_host + "/en/guide/b", ""),
+        (site.url + "/guide/c/d", "C"),
+    ]
 
 
 def test_a_site_with_relative_links_becomes_markdown(site, tmp_path):
