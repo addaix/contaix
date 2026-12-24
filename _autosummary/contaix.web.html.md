@@ -65,10 +65,12 @@ Returns a dict with keys:
 Tries, in order:
 
 > 1. Next.js RSC payload (embedded in SSR HTML)
-> 2. HTML `<a>` link extraction with path-based grouping
+> 2. HTML `<a>` link extraction with path-based grouping, relative links
+>    (Sphinx, MkDocs) included
 * **Parameters:**
   * **url** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – The documentation site URL (e.g. a homepage or any page on the site).
-  * **html** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – Pre-fetched HTML. If None, fetches from `url`.
+  * **html** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – Pre-fetched HTML. If None, fetches from `url`. `url` is then where its
+    relative links start from: give the address after any redirect.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
@@ -212,7 +214,7 @@ are resolved via `_registry` (from [`parse_rsc_flight()`](#contaix.web.parse_rsc
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.web.site_to_markdown(url, `*`, cache_dir=None, output_file=None, tab_filter=None, page_fetcher=None, content_extractor=None, section_separator='\\n\\n---\\n\\n', collapse_blank_lines=True, use_llms_full=True, verbose=False)
+### contaix.web.site_to_markdown(url, `*`, cache_dir=None, output_file=None, tab_filter=None, page_fetcher=None, content_extractor=None, section_separator='\\n\\n---\\n\\n', collapse_blank_lines=True, use_llms_full=True, force=False, verbose=False)
 
 Download a documentation site and produce a single aggregated markdown.
 
@@ -231,6 +233,8 @@ Download a documentation site and produce a single aggregated markdown.
     Disable to force the scraping pipeline. Skipped automatically when
     `page_fetcher` or `tab_filter` is set, since those imply the
     caller wants the scraping path.
+  * **force** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, fetch every page again, even if cached, and cache what comes back.
+    Cached pages have no age limit, so this is how a site is refreshed.
   * **verbose** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – Print progress information.
 * **Returns:**
   If `output_file` is None, returns the markdown string.
@@ -246,6 +250,16 @@ Convert a URL to a filesystem-safe cache key.
 >>> url_to_cache_key('https://example.com/docs/en/foo')
 'example.com__docs__en__foo.html'
 ```
+
+Where that name leaves out a part of the address (its query, for one), could stand
+for another path or is too long, a digest of the address keeps the two apart:
+
+```pycon
+>>> url_to_cache_key('https://example.com/docs?page=2')
+'example.com__docs~69f58c98e21a.html'
+```
+
+The scheme, a trailing slash and the `#fragment` make no difference.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)

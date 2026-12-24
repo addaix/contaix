@@ -357,14 +357,16 @@ fetch_page(url)        # Fetch a single page’s HTML with optional caching</p>
 <blockquote>
 <div><ol class="arabic simple">
 <li><p>Next.js RSC payload (embedded in SSR HTML)</p></li>
-<li><p>HTML <code class="docutils literal notranslate"><span class="pre">&lt;a&gt;</span></code> link extraction with path-based grouping</p></li>
+<li><p>HTML <code class="docutils literal notranslate"><span class="pre">&lt;a&gt;</span></code> link extraction with path-based grouping, relative links
+(Sphinx, MkDocs) included</p></li>
 </ol>
 </div></blockquote>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>url</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span>) – The documentation site URL (e.g. a homepage or any page on the site).</p></li>
-<li><p><strong>html</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span>) – Pre-fetched HTML. If None, fetches from <code class="docutils literal notranslate"><span class="pre">url</span></code>.</p></li>
+<li><p><strong>html</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span>) – Pre-fetched HTML. If None, fetches from <code class="docutils literal notranslate"><span class="pre">url</span></code>. <code class="docutils literal notranslate"><span class="pre">url</span></code> is then where its
+relative links start from: give the address after any redirect.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -554,7 +556,7 @@ are resolved via <code class="docutils literal notranslate"><span class="pre">_r
 
 <dl class="py function">
 <dt class="sig sig-object py" id="contaix.web.site_to_markdown">
-<span class="sig-prename descclassname"><span class="pre">contaix.web.</span></span><span class="sig-name descname"><span class="pre">site_to_markdown</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">cache_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tab_filter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">page_fetcher</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">content_extractor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">section_separator</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'\n\n---\n\n'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">collapse_blank_lines</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_llms_full</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/contaix/web.html#site_to_markdown"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#contaix.web.site_to_markdown" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">contaix.web.</span></span><span class="sig-name descname"><span class="pre">site_to_markdown</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">cache_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tab_filter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">page_fetcher</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">content_extractor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">section_separator</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'\n\n---\n\n'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">collapse_blank_lines</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_llms_full</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/contaix/web.html#site_to_markdown"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#contaix.web.site_to_markdown" title="Link to this definition">¶</a></dt>
 <dd><p>Download a documentation site and produce a single aggregated markdown.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -573,6 +575,8 @@ When found, returns it directly instead of scraping page-by-page.
 Disable to force the scraping pipeline. Skipped automatically when
 <code class="docutils literal notranslate"><span class="pre">page_fetcher</span></code> or <code class="docutils literal notranslate"><span class="pre">tab_filter</span></code> is set, since those imply the
 caller wants the scraping path.</p></li>
+<li><p><strong>force</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span>) – If True, fetch every page again, even if cached, and cache what comes back.
+Cached pages have no age limit, so this is how a site is refreshed.</p></li>
 <li><p><strong>verbose</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span>) – Print progress information.</p></li>
 </ul>
 </dd>
@@ -594,6 +598,13 @@ Otherwise, returns the output file path.</p>
 <span class="go">'example.com__docs__en__foo.html'</span>
 </pre></div>
 </div>
+<p>Where that name leaves out a part of the address (its query, for one), could stand
+for another path or is too long, a digest of the address keeps the two apart:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">url_to_cache_key</span><span class="p">(</span><span class="s1">'https://example.com/docs?page=2'</span><span class="p">)</span>
+<span class="go">'example.com__docs~69f58c98e21a.html'</span>
+</pre></div>
+</div>
+<p>The scheme, a trailing slash and the <code class="docutils literal notranslate"><span class="pre">#fragment</span></code> make no difference.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
@@ -679,7 +690,7 @@ Otherwise, returns the output file path.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=3e38c7be"></script>
+</div><script src="../_static/documentation_options.js?v=9778b3d8"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

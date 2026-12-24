@@ -279,7 +279,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Iterable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlparse</span><span class="p">,</span> <span class="n">urljoin</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urldefrag</span><span class="p">,</span> <span class="n">urljoin</span><span class="p">,</span> <span class="n">urlparse</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">requests</span>
@@ -323,20 +323,24 @@
 
 <span class="sd">    Tries, in order:</span>
 <span class="sd">        1. Next.js RSC payload (embedded in SSR HTML)</span>
-<span class="sd">        2. HTML ``&lt;a&gt;`` link extraction with path-based grouping</span>
+<span class="sd">        2. HTML ``&lt;a&gt;`` link extraction with path-based grouping, relative links</span>
+<span class="sd">           (Sphinx, MkDocs) included</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    url : str</span>
 <span class="sd">        The documentation site URL (e.g. a homepage or any page on the site).</span>
 <span class="sd">    html : str, optional</span>
-<span class="sd">        Pre-fetched HTML. If None, fetches from ``url``.</span>
+<span class="sd">        Pre-fetched HTML. If None, fetches from ``url``. ``url`` is then where its</span>
+<span class="sd">        relative links start from: give the address after any redirect.</span>
 <span class="sd">    """</span>
-    <span class="n">parsed</span> <span class="o">=</span> <span class="n">urlparse</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
-    <span class="n">base_url</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">parsed</span><span class="o">.</span><span class="n">scheme</span><span class="si">}</span><span class="s2">://</span><span class="si">{</span><span class="n">parsed</span><span class="o">.</span><span class="n">netloc</span><span class="si">}</span><span class="s2">"</span>
-
+    <span class="n">page_url</span> <span class="o">=</span> <span class="n">url</span>
     <span class="k">if</span> <span class="n">html</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">html</span> <span class="o">=</span> <span class="n">_fetch_html</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="n">_get</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+        <span class="n">html</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">text</span>
+        <span class="n">page_url</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">url</span>  <span class="c1"># after redirects: relative links start from here</span>
+    <span class="n">parsed</span> <span class="o">=</span> <span class="n">urlparse</span><span class="p">(</span><span class="n">page_url</span><span class="p">)</span>
+    <span class="n">base_url</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">parsed</span><span class="o">.</span><span class="n">scheme</span><span class="si">}</span><span class="s2">://</span><span class="si">{</span><span class="n">parsed</span><span class="o">.</span><span class="n">netloc</span><span class="si">}</span><span class="s2">"</span>
 
     <span class="c1"># Strategy 1: Next.js RSC payload</span>
     <span class="n">nav</span> <span class="o">=</span> <span class="n">_extract_nextjs_nav</span><span class="p">(</span><span class="n">html</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="n">base_url</span><span class="p">)</span>
@@ -344,8 +348,19 @@
         <span class="k">return</span> <span class="n">nav</span>
 
     <span class="c1"># Strategy 2: Generic HTML link extraction</span>
-    <span class="k">return</span> <span class="n">_extract_html_nav</span><span class="p">(</span><span class="n">html</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="n">base_url</span><span class="p">,</span> <span class="n">start_url</span><span class="o">=</span><span class="n">url</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">_extract_html_nav</span><span class="p">(</span><span class="n">html</span><span class="p">,</span> <span class="n">page_url</span><span class="o">=</span><span class="n">page_url</span><span class="p">,</span> <span class="n">start_url</span><span class="o">=</span><span class="n">url</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_doc_prefix</span><span class="p">(</span><span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The path that the pages of a documentation site share, from one of its pages.</span>
+
+<span class="sd">    &gt;&gt;&gt; _doc_prefix('https://example.com/docs/en/home')</span>
+<span class="sd">    '/docs/en/'</span>
+<span class="sd">    &gt;&gt;&gt; _doc_prefix('https://example.com')</span>
+<span class="sd">    '/'</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">urlparse</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="s2">"/"</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_extract_nextjs_nav</span><span class="p">(</span><span class="n">html</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">base_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
@@ -400,9 +415,7 @@
                             <span class="p">{</span>
                                 <span class="s2">"path"</span><span class="p">:</span> <span class="n">path</span><span class="p">,</span>
                                 <span class="s2">"title"</span><span class="p">:</span> <span class="n">title</span><span class="p">,</span>
-                                <span class="s2">"url"</span><span class="p">:</span> <span class="n">base_url</span> <span class="o">+</span> <span class="n">path</span>
-                                <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
-                                <span class="k">else</span> <span class="n">path</span><span class="p">,</span>
+                                <span class="s2">"url"</span><span class="p">:</span> <span class="n">urljoin</span><span class="p">(</span><span class="n">base_url</span> <span class="o">+</span> <span class="s2">"/"</span><span class="p">,</span> <span class="n">path</span><span class="p">),</span>
                                 <span class="s2">"group"</span><span class="p">:</span> <span class="n">group</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"label"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
                                 <span class="s2">"tab"</span><span class="p">:</span> <span class="n">tab</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"label"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
                             <span class="p">}</span>
@@ -417,49 +430,71 @@
     <span class="k">return</span> <span class="kc">None</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_extract_html_nav</span><span class="p">(</span><span class="n">html</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">base_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">start_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="c1"># What a menu links to besides pages of documentation: the folders and the indexes</span>
+<span class="c1"># that Sphinx makes, and files to download or look at.</span>
+<span class="n">_NOT_DOCS</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"/_(sources|static|images|downloads|modules)/"</span>
+    <span class="sa">r</span><span class="s2">"|/(genindex|py-modindex)(\.html|/)?$"</span>
+    <span class="sa">r</span><span class="s2">"|\.(pdf|epub|docx?|xlsx?|pptx?|zip|gz|tgz|bz2|xz|7z|tar|whl|exe|dmg|png|jpe?g"</span>
+    <span class="sa">r</span><span class="s2">"|gif|svg|webp|ico|mp[34]|webm|mov|wav)$"</span><span class="p">,</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">,</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_extract_html_nav</span><span class="p">(</span><span class="n">html</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">page_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">start_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Extract navigation from HTML links as a fallback.</span>
 
-<span class="sd">    Finds all internal ``&lt;a&gt;`` links that share a common path prefix with</span>
-<span class="sd">    ``start_url`` and orders them by first occurrence.</span>
+<span class="sd">    Finds the ``&lt;a&gt;`` links to pages next to or under ``start_url``, on the same site,</span>
+<span class="sd">    and orders them by first occurrence. Relative links are resolved against</span>
+<span class="sd">    ``page_url``, the address ``html`` was read from, or the page's own ``&lt;base&gt;``.</span>
+<span class="sd">    Where the two addresses differ (a redirect), links next to either are taken.</span>
+<span class="sd">    Links within the page itself (``#section``) are not pages.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">bs4</span><span class="w"> </span><span class="kn">import</span> <span class="n">BeautifulSoup</span>
 
-    <span class="n">parsed_start</span> <span class="o">=</span> <span class="n">urlparse</span><span class="p">(</span><span class="n">start_url</span><span class="p">)</span>
-    <span class="c1"># Determine the "doc root" path prefix from the start URL</span>
-    <span class="c1"># e.g. /docs/en/home -&gt; /docs/en/</span>
-    <span class="n">path_parts</span> <span class="o">=</span> <span class="n">parsed_start</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
-    <span class="n">doc_prefix</span> <span class="o">=</span> <span class="n">path_parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="s2">"/"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">path_parts</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">"/"</span>
+    <span class="n">hosts</span> <span class="o">=</span> <span class="p">{</span><span class="n">urlparse</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="o">.</span><span class="n">netloc</span> <span class="k">for</span> <span class="n">url</span> <span class="ow">in</span> <span class="p">(</span><span class="n">page_url</span><span class="p">,</span> <span class="n">start_url</span><span class="p">)}</span>
+    <span class="n">doc_prefixes</span> <span class="o">=</span> <span class="p">(</span><span class="n">_doc_prefix</span><span class="p">(</span><span class="n">page_url</span><span class="p">),</span> <span class="n">_doc_prefix</span><span class="p">(</span><span class="n">start_url</span><span class="p">))</span>
 
     <span class="n">soup</span> <span class="o">=</span> <span class="n">BeautifulSoup</span><span class="p">(</span><span class="n">html</span><span class="p">,</span> <span class="s2">"html.parser"</span><span class="p">)</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="n">soup</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"base"</span><span class="p">,</span> <span class="n">href</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">link_base</span> <span class="o">=</span> <span class="n">page_url</span>
     <span class="n">seen</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="n">pages</span> <span class="o">=</span> <span class="p">[]</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">resolve</span><span class="p">(</span><span class="n">href</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""The address of a link, without its fragment; '' when it is not one."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">urldefrag</span><span class="p">(</span><span class="n">urljoin</span><span class="p">(</span><span class="n">link_base</span><span class="p">,</span> <span class="n">href</span><span class="o">.</span><span class="n">strip</span><span class="p">()))</span><span class="o">.</span><span class="n">url</span>
+        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>  <span class="c1"># e.g. "http://[x"</span>
+            <span class="k">return</span> <span class="s2">""</span>
+
+    <span class="k">if</span> <span class="n">base</span><span class="p">:</span>
+        <span class="n">link_base</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">base</span><span class="p">[</span><span class="s2">"href"</span><span class="p">])</span> <span class="ow">or</span> <span class="n">page_url</span>
+
+    <span class="c1"># Sphinx's bar of "next", "previous" and "index"</span>
+    <span class="n">bars</span> <span class="o">=</span> <span class="n">soup</span><span class="o">.</span><span class="n">find_all</span><span class="p">(</span><span class="s2">"div"</span><span class="p">,</span> <span class="n">class_</span><span class="o">=</span><span class="s2">"related"</span><span class="p">,</span> <span class="n">role</span><span class="o">=</span><span class="s2">"navigation"</span><span class="p">)</span>
+    <span class="n">in_a_bar</span> <span class="o">=</span> <span class="p">{</span><span class="nb">id</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">bar</span> <span class="ow">in</span> <span class="n">bars</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">bar</span><span class="o">.</span><span class="n">find_all</span><span class="p">(</span><span class="s2">"a"</span><span class="p">)}</span>
+
     <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">soup</span><span class="o">.</span><span class="n">find_all</span><span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="n">href</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-        <span class="n">href</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="s2">"href"</span><span class="p">]</span>
-        <span class="c1"># Normalize relative URLs</span>
-        <span class="k">if</span> <span class="n">href</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"/"</span><span class="p">):</span>
-            <span class="n">full_url</span> <span class="o">=</span> <span class="n">base_url</span> <span class="o">+</span> <span class="n">href</span>
-        <span class="k">elif</span> <span class="n">href</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"http"</span><span class="p">):</span>
-            <span class="n">full_url</span> <span class="o">=</span> <span class="n">href</span>
-        <span class="k">else</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">id</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="ow">in</span> <span class="n">in_a_bar</span> <span class="ow">or</span> <span class="n">a</span><span class="p">[</span><span class="s2">"href"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"#"</span><span class="p">,</span> <span class="s2">"?"</span><span class="p">)):</span>
             <span class="k">continue</span>
-
-        <span class="c1"># Only include links under the doc prefix on the same domain</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">a</span><span class="p">[</span><span class="s2">"href"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="k">continue</span>
+        <span class="n">full_url</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="s2">"href"</span><span class="p">])</span>
         <span class="n">parsed_href</span> <span class="o">=</span> <span class="n">urlparse</span><span class="p">(</span><span class="n">full_url</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">parsed_href</span><span class="o">.</span><span class="n">netloc</span> <span class="o">!=</span> <span class="n">parsed_start</span><span class="o">.</span><span class="n">netloc</span><span class="p">:</span>
-            <span class="k">continue</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">parsed_href</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">doc_prefix</span><span class="p">):</span>
-            <span class="k">continue</span>
-
         <span class="n">path</span> <span class="o">=</span> <span class="n">parsed_href</span><span class="o">.</span><span class="n">path</span>
-        <span class="k">if</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">:</span>
+
+        <span class="c1"># Only include links under a doc prefix on the same domain</span>
+        <span class="k">if</span> <span class="n">parsed_href</span><span class="o">.</span><span class="n">netloc</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">hosts</span> <span class="ow">or</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">:</span>
             <span class="k">continue</span>
-        <span class="n">seen</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">doc_prefix</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">doc_prefixes</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">p</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">doc_prefix</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_NOT_DOCS</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">doc_prefix</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="k">continue</span>
 
         <span class="n">title</span> <span class="o">=</span> <span class="n">a</span><span class="o">.</span><span class="n">get_text</span><span class="p">(</span><span class="n">strip</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">title</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">title</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">200</span><span class="p">:</span>
             <span class="k">continue</span>
+        <span class="n">seen</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
 
         <span class="n">pages</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
             <span class="p">{</span>
@@ -471,8 +506,9 @@
             <span class="p">}</span>
         <span class="p">)</span>
 
+    <span class="n">parsed_page</span> <span class="o">=</span> <span class="n">urlparse</span><span class="p">(</span><span class="n">page_url</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">{</span>
-        <span class="s2">"base_url"</span><span class="p">:</span> <span class="n">base_url</span><span class="p">,</span>
+        <span class="s2">"base_url"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">parsed_page</span><span class="o">.</span><span class="n">scheme</span><span class="si">}</span><span class="s2">://</span><span class="si">{</span><span class="n">parsed_page</span><span class="o">.</span><span class="n">netloc</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="s2">"tabs"</span><span class="p">:</span> <span class="p">[],</span>
         <span class="s2">"pages"</span><span class="p">:</span> <span class="n">pages</span><span class="p">,</span>
     <span class="p">}</span>
@@ -492,6 +528,10 @@
 <span class="c1"># ---------------------------------------------------------------------------</span>
 
 
+<span class="n">_CACHE_DIGEST_LENGTH</span> <span class="o">=</span> <span class="mi">12</span>  <span class="c1"># hex digits: enough to tell the pages of a site apart</span>
+<span class="n">_CACHE_KEY_BYTES</span> <span class="o">=</span> <span class="mi">255</span>  <span class="c1"># what most file systems store</span>
+
+
 <div class="viewcode-block" id="url_to_cache_key">
 <a class="viewcode-back" href="../../_autosummary/contaix.web.html#contaix.web.url_to_cache_key">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">url_to_cache_key</span><span class="p">(</span><span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -499,11 +539,26 @@
 
 <span class="sd">    &gt;&gt;&gt; url_to_cache_key('https://example.com/docs/en/foo')</span>
 <span class="sd">    'example.com__docs__en__foo.html'</span>
+
+<span class="sd">    Where that name leaves out a part of the address (its query, for one), could stand</span>
+<span class="sd">    for another path or is too long, a digest of the address keeps the two apart:</span>
+
+<span class="sd">    &gt;&gt;&gt; url_to_cache_key('https://example.com/docs?page=2')</span>
+<span class="sd">    'example.com__docs~69f58c98e21a.html'</span>
+
+<span class="sd">    The scheme, a trailing slash and the ``#fragment`` make no difference.</span>
 <span class="sd">    """</span>
     <span class="n">parsed</span> <span class="o">=</span> <span class="n">urlparse</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
-    <span class="n">path</span> <span class="o">=</span> <span class="n">parsed</span><span class="o">.</span><span class="n">netloc</span> <span class="o">+</span> <span class="n">parsed</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
-    <span class="n">safe</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="s2">"__"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">":"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">safe</span> <span class="o">+</span> <span class="s2">".html"</span></div>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">parsed</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="p">(</span><span class="n">parsed</span><span class="o">.</span><span class="n">netloc</span> <span class="o">+</span> <span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="s2">"__"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">":"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span>
+    <span class="n">room</span> <span class="o">=</span> <span class="n">_CACHE_KEY_BYTES</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="s2">".html"</span><span class="p">)</span>
+    <span class="n">is_ambiguous</span> <span class="o">=</span> <span class="n">parsed</span><span class="o">.</span><span class="n">query</span> <span class="ow">or</span> <span class="n">parsed</span><span class="o">.</span><span class="n">params</span> <span class="ow">or</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"__|_/|:"</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">is_ambiguous</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span> <span class="o">&gt;</span> <span class="n">room</span><span class="p">:</span>
+        <span class="n">address</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">parsed</span><span class="o">.</span><span class="n">netloc</span><span class="si">}{</span><span class="n">path</span><span class="si">}</span><span class="s2">;</span><span class="si">{</span><span class="n">parsed</span><span class="o">.</span><span class="n">params</span><span class="si">}</span><span class="s2">?</span><span class="si">{</span><span class="n">parsed</span><span class="o">.</span><span class="n">query</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">digest</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">address</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+        <span class="n">end</span> <span class="o">=</span> <span class="s2">"~"</span> <span class="o">+</span> <span class="n">digest</span><span class="p">[:</span><span class="n">_CACHE_DIGEST_LENGTH</span><span class="p">]</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">encode</span><span class="p">()[:</span> <span class="n">room</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">end</span><span class="p">)]</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">errors</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">)</span> <span class="o">+</span> <span class="n">end</span>
+    <span class="k">return</span> <span class="n">name</span> <span class="o">+</span> <span class="s2">".html"</span></div>
 
 
 
@@ -578,12 +633,17 @@
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_fetch_html</span><span class="p">(</span><span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_REQUEST_TIMEOUT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Fetch HTML from a URL with standard headers."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_get</span><span class="p">(</span><span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_REQUEST_TIMEOUT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">requests</span><span class="o">.</span><span class="n">Response</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""GET a URL with standard headers; an HTTP error status raises."""</span>
     <span class="n">headers</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"User-Agent"</span><span class="p">:</span> <span class="n">DFLT_USER_AGENT</span><span class="p">}</span>
     <span class="n">response</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">)</span>
     <span class="n">response</span><span class="o">.</span><span class="n">raise_for_status</span><span class="p">()</span>
-    <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">text</span>
+    <span class="k">return</span> <span class="n">response</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_fetch_html</span><span class="p">(</span><span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">DFLT_REQUEST_TIMEOUT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Fetch HTML from a URL with standard headers."""</span>
+    <span class="k">return</span> <span class="n">_get</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">)</span><span class="o">.</span><span class="n">text</span>
 
 
 <div class="viewcode-block" id="fetch_nextjs_rsc">
@@ -617,7 +677,7 @@
 <span class="sd">    str</span>
 <span class="sd">        The RSC flight data as text.</span>
 <span class="sd">    """</span>
-    <span class="n">cache_key</span> <span class="o">=</span> <span class="n">url_to_cache_key</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">".html"</span><span class="p">,</span> <span class="s2">".rsc"</span><span class="p">)</span>
+    <span class="n">cache_key</span> <span class="o">=</span> <span class="n">url_to_cache_key</span><span class="p">(</span><span class="n">url</span><span class="p">)</span><span class="o">.</span><span class="n">removesuffix</span><span class="p">(</span><span class="s2">".html"</span><span class="p">)</span> <span class="o">+</span> <span class="s2">".rsc"</span>
 
     <span class="k">if</span> <span class="n">cache_dir</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">force</span><span class="p">:</span>
         <span class="n">cache_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">cache_dir</span><span class="p">,</span> <span class="n">cache_key</span><span class="p">)</span>
@@ -641,6 +701,20 @@
 
     <span class="k">return</span> <span class="n">text</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_first_page_html</span><span class="p">(</span><span class="n">pages</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">cache_dir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">force</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The HTML of the first page that can be read: a dead link does not stop a site.</span>
+
+<span class="sd">    Raises what the first page raised when no page can be read.</span>
+<span class="sd">    """</span>
+    <span class="n">failure</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">fetch_page</span><span class="p">(</span><span class="n">page</span><span class="p">[</span><span class="s2">"url"</span><span class="p">],</span> <span class="n">cache_dir</span><span class="o">=</span><span class="n">cache_dir</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">requests</span><span class="o">.</span><span class="n">RequestException</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">failure</span> <span class="o">=</span> <span class="n">failure</span> <span class="ow">or</span> <span class="n">e</span>
+    <span class="k">raise</span> <span class="n">failure</span>
 
 
 <div class="viewcode-block" id="is_nextjs_site">
@@ -1290,6 +1364,7 @@
     <span class="n">section_separator</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n\n</span><span class="s2">---</span><span class="se">\n\n</span><span class="s2">"</span><span class="p">,</span>
     <span class="n">collapse_blank_lines</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">use_llms_full</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="n">force</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">verbose</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Download a documentation site and produce a single aggregated markdown.</span>
@@ -1318,6 +1393,9 @@
 <span class="sd">        Disable to force the scraping pipeline. Skipped automatically when</span>
 <span class="sd">        ``page_fetcher`` or ``tab_filter`` is set, since those imply the</span>
 <span class="sd">        caller wants the scraping path.</span>
+<span class="sd">    force : bool</span>
+<span class="sd">        If True, fetch every page again, even if cached, and cache what comes back.</span>
+<span class="sd">        Cached pages have no age limit, so this is how a site is refreshed.</span>
 <span class="sd">    verbose : bool</span>
 <span class="sd">        Print progress information.</span>
 
@@ -1382,10 +1460,10 @@
             <span class="nb">print</span><span class="p">(</span><span class="s2">"No pages found!"</span><span class="p">)</span>
         <span class="k">return</span> <span class="s2">""</span>
 
-    <span class="c1"># Detect if this is a Next.js site (check the first page's HTML)</span>
+    <span class="c1"># Detect if this is a Next.js site (check the HTML of the first page there is)</span>
     <span class="n">_is_nextjs</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="k">if</span> <span class="n">page_fetcher</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">test_html</span> <span class="o">=</span> <span class="n">fetch_page</span><span class="p">(</span><span class="n">pages</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="s2">"url"</span><span class="p">],</span> <span class="n">cache_dir</span><span class="o">=</span><span class="n">cache_dir</span><span class="p">)</span>
+        <span class="n">test_html</span> <span class="o">=</span> <span class="n">_first_page_html</span><span class="p">(</span><span class="n">pages</span><span class="p">,</span> <span class="n">cache_dir</span><span class="o">=</span><span class="n">cache_dir</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">)</span>
         <span class="n">_is_nextjs</span> <span class="o">=</span> <span class="n">is_nextjs_site</span><span class="p">(</span><span class="n">test_html</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">verbose</span> <span class="ow">and</span> <span class="n">_is_nextjs</span><span class="p">:</span>
             <span class="nb">print</span><span class="p">(</span><span class="s2">"Detected Next.js site - using RSC flight endpoint"</span><span class="p">)</span>
@@ -1395,10 +1473,10 @@
         <span class="n">_fetcher</span> <span class="o">=</span> <span class="n">page_fetcher</span>
         <span class="n">_extractor</span> <span class="o">=</span> <span class="n">content_extractor</span> <span class="ow">or</span> <span class="n">_auto_extract_content</span>
     <span class="k">elif</span> <span class="n">_is_nextjs</span><span class="p">:</span>
-        <span class="n">_fetcher</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">fetch_nextjs_rsc</span><span class="p">,</span> <span class="n">cache_dir</span><span class="o">=</span><span class="n">cache_dir</span><span class="p">)</span>
+        <span class="n">_fetcher</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">fetch_nextjs_rsc</span><span class="p">,</span> <span class="n">cache_dir</span><span class="o">=</span><span class="n">cache_dir</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">)</span>
         <span class="n">_extractor</span> <span class="o">=</span> <span class="n">content_extractor</span> <span class="ow">or</span> <span class="n">extract_rsc_page_content</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="n">_fetcher</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">fetch_page</span><span class="p">,</span> <span class="n">cache_dir</span><span class="o">=</span><span class="n">cache_dir</span><span class="p">)</span>
+        <span class="n">_fetcher</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">fetch_page</span><span class="p">,</span> <span class="n">cache_dir</span><span class="o">=</span><span class="n">cache_dir</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">)</span>
         <span class="n">_extractor</span> <span class="o">=</span> <span class="n">content_extractor</span> <span class="ow">or</span> <span class="n">_auto_extract_content</span>
 
     <span class="c1"># Fetch and convert all pages</span>
@@ -1570,7 +1648,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=3e38c7be"></script>
+</div><script src="../../_static/documentation_options.js?v=9778b3d8"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

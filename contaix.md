@@ -1,4 +1,4 @@
-> built 2026-12-24 17:03 UTC from 3393b75 (main) · contaix 0.0.52. Details: build_info.json
+> built 2026-12-24 17:17 UTC from f94637e (main) · contaix 0.0.53. Details: build_info.json
 
 # index.html.md
 
@@ -53,7 +53,8 @@ site_to_markdown(
 `/llms-full.txt` bundle (Mintlify, Docusaurus, Fern, and others ship one).
 If found, it returns that directly — one HTTP request, clean markdown, no
 scraping. Otherwise it falls back to discovering navigation, fetching every
-page (with caching), and aggregating.
+page (with caching), and aggregating. Cached pages never expire: pass
+`force=True` to fetch them again.
 
 To bypass the fast path or grab the bundle yourself:
 
@@ -1793,10 +1794,12 @@ Returns a dict with keys:
 Tries, in order:
 
 > 1. Next.js RSC payload (embedded in SSR HTML)
-> 2. HTML `<a>` link extraction with path-based grouping
+> 2. HTML `<a>` link extraction with path-based grouping, relative links
+>    (Sphinx, MkDocs) included
 * **Parameters:**
   * **url** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – The documentation site URL (e.g. a homepage or any page on the site).
-  * **html** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – Pre-fetched HTML. If None, fetches from `url`.
+  * **html** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – Pre-fetched HTML. If None, fetches from `url`. `url` is then where its
+    relative links start from: give the address after any redirect.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
@@ -1940,7 +1943,7 @@ are resolved via `_registry` (from [`parse_rsc_flight()`](_autosummary/contaix.w
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### contaix.web.site_to_markdown(url, `*`, cache_dir=None, output_file=None, tab_filter=None, page_fetcher=None, content_extractor=None, section_separator='\\n\\n---\\n\\n', collapse_blank_lines=True, use_llms_full=True, verbose=False)
+### contaix.web.site_to_markdown(url, `*`, cache_dir=None, output_file=None, tab_filter=None, page_fetcher=None, content_extractor=None, section_separator='\\n\\n---\\n\\n', collapse_blank_lines=True, use_llms_full=True, force=False, verbose=False)
 
 Download a documentation site and produce a single aggregated markdown.
 
@@ -1959,6 +1962,8 @@ Download a documentation site and produce a single aggregated markdown.
     Disable to force the scraping pipeline. Skipped automatically when
     `page_fetcher` or `tab_filter` is set, since those imply the
     caller wants the scraping path.
+  * **force** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, fetch every page again, even if cached, and cache what comes back.
+    Cached pages have no age limit, so this is how a site is refreshed.
   * **verbose** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – Print progress information.
 * **Returns:**
   If `output_file` is None, returns the markdown string.
@@ -1974,6 +1979,16 @@ Convert a URL to a filesystem-safe cache key.
 >>> url_to_cache_key('https://example.com/docs/en/foo')
 'example.com__docs__en__foo.html'
 ```
+
+Where that name leaves out a part of the address (its query, for one), could stand
+for another path or is too long, a digest of the address keeps the two apart:
+
+```pycon
+>>> url_to_cache_key('https://example.com/docs?page=2')
+'example.com__docs~69f58c98e21a.html'
+```
+
+The scheme, a trailing slash and the `#fragment` make no difference.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
@@ -2051,18 +2066,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-24 17:03 UTC** from commit 3393b75 on branch main, for **contaix 0.0.52** (from pyproject.toml).
+This documentation was built on **2026-12-24 17:17 UTC** from commit f94637e on branch main, for **contaix 0.0.53** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.52) is behind the latest release on PyPI (0.0.53): `pip install contaix` gives newer code than these docs describe.
+- The documented version (0.0.53) is behind the latest release on PyPI (0.0.54): `pip install contaix` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 3393b75dee986bd2c83b77f4a97fc389843927ab |
+| Commit              | f94637e8960f607227b3c68c4f59321bdd83dce4 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2073,9 +2088,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/contaix                                                                |
-| Run          | 51629865689                                                                   |
+| Run          | 51632306708                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 3393b75dee986bd2c83b77f4a97fc389843927ab (in the history of the built commit) |
+| Event commit | f94637e8960f607227b3c68c4f59321bdd83dce4 (in the history of the built commit) |
 
 ## Tools
 
@@ -2100,13 +2115,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.53, newer than the documented version (0.0.52).
+Latest release: 0.0.54, newer than the documented version (0.0.53).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout 3393b75dee986bd2c83b77f4a97fc389843927ab
+git checkout f94637e8960f607227b3c68c4f59321bdd83dce4
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

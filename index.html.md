@@ -49,7 +49,8 @@ site_to_markdown(
 `/llms-full.txt` bundle (Mintlify, Docusaurus, Fern, and others ship one).
 If found, it returns that directly — one HTTP request, clean markdown, no
 scraping. Otherwise it falls back to discovering navigation, fetching every
-page (with caching), and aggregating.
+page (with caching), and aggregating. Cached pages never expire: pass
+`force=True` to fetch them again.
 
 To bypass the fast path or grab the bundle yourself:
 

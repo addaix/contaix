@@ -321,7 +321,8 @@ gh<span class="w"> </span>skill<span class="w"> </span>install<span class="w"> <
 <code class="docutils literal notranslate"><span class="pre">/llms-full.txt</span></code> bundle (Mintlify, Docusaurus, Fern, and others ship one).
 If found, it returns that directly — one HTTP request, clean markdown, no
 scraping. Otherwise it falls back to discovering navigation, fetching every
-page (with caching), and aggregating.</p>
+page (with caching), and aggregating. Cached pages never expire: pass
+<code class="docutils literal notranslate"><span class="pre">force=True</span></code> to fetch them again.</p>
 <p>To bypass the fast path or grab the bundle yourself:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contaix.web</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_llms_full_url</span><span class="p">,</span> <span class="n">fetch_llms_full</span>
 
@@ -474,7 +475,7 @@ format conversion</p></li>
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-24 17:03 UTC from <a href="https://github.com/addaix/contaix/commit/3393b75dee986bd2c83b77f4a97fc389843927ab">3393b75</a> (main) · contaix 0.0.52 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-24 17:17 UTC from <a href="https://github.com/addaix/contaix/commit/f94637e8960f607227b3c68c4f59321bdd83dce4">f94637e</a> (main) · contaix 0.0.53 · <a href="about-this-build.html">about this build</a></p>
         </article>
       </div>
       <footer>
@@ -542,7 +543,7 @@ format conversion</p></li>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=3e38c7be"></script>
+</div><script src="_static/documentation_options.js?v=9778b3d8"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>
