@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
 
 import pytest
+import requests
 
 from contaix.web import (
     extract_site_nav,
@@ -202,7 +203,6 @@ def test_a_link_without_words_does_not_hide_the_one_that_has_them():
         "_modules/pkg/a.html",
         "genindex.html",
         "py-modindex.html",
-        "search.html",
         "assets/Slides.PDF",
         "/en/shot.png",
         "examples.tar.gz",
@@ -213,7 +213,7 @@ def test_files_and_generated_indexes_are_not_pages(href):
     assert _urls("https://e.org/en/index.html", html) == ["https://e.org/en/a.html"]
 
 
-@pytest.mark.parametrize("name", ["v1.2", "node.js", "package.json", "pdf", "images/", "search/", "research.html"])
+@pytest.mark.parametrize("name", ["v1.2", "node.js", "package.json", "pdf", "images/", "search.html"])
 def test_pages_named_like_a_file_are_pages(name):
     html = f'<a href="{name}">A</a>'
     assert _urls("https://e.org/en/index.html", html) == [f"https://e.org/en/{name}"]
@@ -247,9 +247,9 @@ def test_docs_in_a_folder_named_like_those_of_sphinx_are_pages():
 
 
 def test_a_long_list_with_unclosed_items_is_read_quickly():
-    html = "<ul>" + "".join(f'<li><a href="p{i}.html">P{i}</a>' for i in range(900))
+    html = "<ul>" + "".join(f'<li><a href="p{i}.html">P{i}</a>' for i in range(4000))
     start = time.perf_counter()
-    assert len(_urls("https://e.org/index.html", html)) == 900
+    assert len(_urls("https://e.org/index.html", html)) == 4000
     assert time.perf_counter() - start < 5
 
 
@@ -311,6 +311,27 @@ def test_a_dead_first_link_does_not_stop_the_site(site, tmp_path):
     md = site_to_markdown(site.url + "/docs/index.html", cache_dir=str(tmp_path))
     assert "text of b" in md and "missing" not in md
     assert [p.name.partition("__")[2] for p in tmp_path.iterdir()] == ["docs__b.html.html"]
+
+
+def test_a_dead_first_link_does_not_hide_a_nextjs_site(site, tmp_path):
+    content = f'1:["$","article",null,{{"children":["$","p",null,{{"children":"text of b {WORDS}"}}]}}]'
+    site.pages = {
+        "/docs/home": '<a href="gone">Gone</a> <a href="b">B</a>',
+        "/docs/b": content + '\n2:"self.__next_f.push"',
+    }
+    md = site_to_markdown(site.url + "/docs/home", cache_dir=str(tmp_path))
+    assert "text of b" in md and "$" not in md
+
+
+def test_a_site_with_no_page_to_read_leaves_the_file_there_was(site, tmp_path):
+    site.pages = {"/docs/home": '<a href="a">A</a> <a href="b">B</a>'}
+    copy = tmp_path / "copy.md"
+    copy.write_text("an earlier copy")
+    with pytest.raises(requests.HTTPError, match="/docs/a"):
+        site_to_markdown(
+            site.url + "/docs/home", output_file=str(copy), cache_dir=str(tmp_path)
+        )
+    assert copy.read_text() == "an earlier copy"
 
 
 def _nextjs_menu():

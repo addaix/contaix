@@ -178,7 +178,7 @@ def _extract_nextjs_nav(html: str, *, base_url: str) -> dict | None:
 # that Sphinx makes, and files to download or look at.
 _NOT_DOCS = re.compile(
     r"/_(sources|static|images|downloads|modules)/"
-    r"|/(genindex|py-modindex)(\.html|/)?$|/search\.html$"
+    r"|/(genindex|py-modindex)(\.html|/)?$"
     r"|\.(pdf|epub|docx?|xlsx?|pptx?|zip|gz|tgz|bz2|xz|7z|tar|whl|exe|dmg|png|jpe?g"
     r"|gif|svg|webp|ico|mp[34]|webm|mov|wav)$",
     re.IGNORECASE,
@@ -433,6 +433,20 @@ def fetch_nextjs_rsc(
         Path(cache_path).write_text(text, encoding="utf-8")
 
     return text
+
+
+def _first_page_html(pages: list, *, cache_dir: str | None, force: bool) -> str:
+    """The HTML of the first page that can be read: a dead link does not stop a site.
+
+    Raises what the first page raised when no page can be read.
+    """
+    failure = None
+    for page in pages:
+        try:
+            return fetch_page(page["url"], cache_dir=cache_dir, force=force)
+        except requests.RequestException as e:
+            failure = failure or e
+    raise failure
 
 
 def is_nextjs_site(html: str) -> bool:
@@ -1158,13 +1172,10 @@ def site_to_markdown(
             print("No pages found!")
         return ""
 
-    # Detect if this is a Next.js site (check the first page's HTML)
+    # Detect if this is a Next.js site (check the HTML of the first page there is)
     _is_nextjs = False
     if page_fetcher is None:
-        try:
-            test_html = fetch_page(pages[0]["url"], cache_dir=cache_dir, force=force)
-        except requests.RequestException:  # one dead link does not stop the site
-            test_html = ""
+        test_html = _first_page_html(pages, cache_dir=cache_dir, force=force)
         _is_nextjs = is_nextjs_site(test_html)
         if verbose and _is_nextjs:
             print("Detected Next.js site - using RSC flight endpoint")
