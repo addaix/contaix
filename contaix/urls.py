@@ -57,15 +57,17 @@ def _strip_trailing_url_punctuation(url: str) -> str:
 #   markup puts after a URL
 # In both, parentheses belong to the URL when they are matched, one level deep, as in
 # https://en.wikipedia.org/wiki/Python_(programming_language).
-_BARE_URL_CHARS = r"[^\s()<>\[\]{}\",\'`|]"
+_BARE_URL_CHARS = r"[^\s()<>\[\]{}\",\'`]"
 DFLT_BARE_URL_PATTERN = (
     r"https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+(?::\d+)?"
-    rf"(?:[/?#](?:{_BARE_URL_CHARS}|\({_BARE_URL_CHARS}*\))*)?"
+    rf"(?:[/?#](?:{_BARE_URL_CHARS}|\((?!https?://){_BARE_URL_CHARS}*\))*)?"
 )
 _MARKDOWN_TARGET_PATTERN = r"https?://(?:[^\s()<>]|\([^\s()<>]*\))+"
+_MARKDOWN_TITLE_PATTERN = r'(?:\s+"[^"]*")?'  # [context](https://example.com "A title")
 
 DFLT_URL_EXTRACTION_PATTERN = re.compile(
-    rf"\[([^\]]+)\]\(({_MARKDOWN_TARGET_PATTERN})\)|({DFLT_BARE_URL_PATTERN})"
+    rf"\[([^\[\]]+)\]\(({_MARKDOWN_TARGET_PATTERN}){_MARKDOWN_TITLE_PATTERN}\)"
+    rf"|({DFLT_BARE_URL_PATTERN})"
 )
 
 
@@ -137,11 +139,15 @@ def extract_urls(
             md_url = match.group(2)
             bare_url = match.group(3)
 
+            url = md_url or bare_url or ""
+            # The default pattern knows where a markdown target ends
+            if md_url is None or pattern is not DFLT_URL_EXTRACTION_PATTERN:
+                url = _strip_trailing_url_punctuation(url)
+
             if md_context is not None and md_url is not None:
-                return md_context, md_url
+                return md_context, url
 
             # For bare URLs, use the URL as the context/name
-            url = _strip_trailing_url_punctuation(bare_url or "")
             return url, url
 
     for match in pattern.finditer(markdown):
@@ -322,13 +328,13 @@ def _json_list_of_strings(text: str) -> list[str] | None:
     >>> _json_list_of_strings('[a link](https://example.com)') is None
     True
     """
-    if not text.lstrip().startswith("["):
-        return None
     try:
         items = json.loads(text)
-    except (ValueError, RecursionError):  # not JSON, or nested too deep to be a list of URLs
+    except (ValueError, RecursionError):  # not JSON, or nested too deep to be a list
         return None
-    return items if all(isinstance(item, str) for item in items) else None
+    if isinstance(items, list) and all(isinstance(item, str) for item in items):
+        return items
+    return None
 
 
 def verify_urls(src: str | list | None = None) -> dict[str, int | str]:

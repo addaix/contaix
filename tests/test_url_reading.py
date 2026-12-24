@@ -1,6 +1,7 @@
 """contaix.urls: the address read from a text is the one written there (no network)."""
 
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -39,6 +40,7 @@ def checked(monkeypatch):
         "https://e.org#part",
         "https://e.org:8080/a?b=(c)",
         "https://e.org/a?b=1;c=2#d",
+        "https://e.org/a?b=c|d&e=f",
     ],
 )
 @pytest.mark.parametrize(
@@ -55,7 +57,10 @@ def checked(monkeypatch):
         '"{}"',
         "'{}'",
         "`{}`",
-        "| {}|x |",
+        "| {} | x |",
+        "|{}\n",
+        '[a label]({} "A title")',
+        "[![An image]({})](page.html)",
         '<a href="{}">x</a>',
         "Have you read {}?",
     ],
@@ -85,6 +90,7 @@ def test_the_target_of_a_markdown_link_is_taken_whole(url):
         ("https://a.org,https://b.org", ["https://a.org", "https://b.org"]),
         ("https://a.org/x, https://b.org/y.", ["https://a.org/x", "https://b.org/y"]),
         ("(https://a.org/x)(https://b.org/y)", ["https://a.org/x", "https://b.org/y"]),
+        ("https://a.org/x(https://b.org/y)", ["https://a.org/x", "https://b.org/y"]),
         ("https://a.org/f(x", ["https://a.org/f"]),
         ("https://a.org/x)", ["https://a.org/x"]),
         ("https://a.org\\nnext", ["https://a.org"]),
@@ -112,8 +118,9 @@ def test_verify_urls_checks_the_address_in_the_text(checked):
         '["https://a.org", "https://b.org"',
         '[{"url": "https://a.org"}, {"url": "https://b.org"}]',
         '["https://a.org", ["https://b.org"]]',
+        '{"https://a.org": "https://b.org"}',
     ],
-    ids=["links", "references", "python", "cut", "objects", "nested"],
+    ids=["links", "references", "python", "cut", "objects", "nested", "mapping"],
 )
 def test_a_text_that_opens_with_a_bracket_is_read_like_any_other(checked, text):
     verify_urls(text)
@@ -127,5 +134,18 @@ def test_a_json_list_of_urls_is_taken_as_it_is(checked):
 
 
 @pytest.mark.parametrize("closing", ["", "]"])
-def test_deep_brackets_are_not_a_list_of_urls(closing):
-    assert urls._json_list_of_strings("[" * 100_000 + closing * 100_000) is None
+def test_deep_brackets_are_read_as_text(checked, closing):
+    verify_urls("[" * 100_000 + " https://a.org " + closing * 100_000)
+    assert checked == ["https://a.org"]
+
+
+@pytest.mark.parametrize(
+    "pattern, text",
+    [
+        (r"(?:\[([^\]]*)\])?\((https?://[^\s)]+)\)|(https?://\S+)", "(https://a.org/x)"),
+        (r"\[([^\]]+)\]\((\S+)|(https?://\S+)", "[a](https://a.org/x)."),
+        (r"\[([^\]]+)\]\((\S+)|(https?://\S+)", "https://a.org/x)."),
+    ],
+)
+def test_a_pattern_of_ones_own_works_as_before(pattern, text):
+    assert [u for _, u in extract_urls(text, re.compile(pattern))] == ["https://a.org/x"]
