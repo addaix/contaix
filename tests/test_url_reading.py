@@ -101,6 +101,21 @@ def test_what_follows_an_address_is_not_part_of_it(text, expected):
     assert _found(text) == expected
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ('[a](https://a.org "T")', ("a", "https://a.org")),
+        ('[a](https://a.org  "T")', ("a", "https://a.org")),
+        (
+            "[![Build](https://a.org/b.svg)](https://a.org/ci)",
+            ("Build", "https://a.org/b.svg"),
+        ),
+    ],
+)
+def test_the_label_of_a_markdown_link_is_kept(text, expected):
+    assert next(iter(extract_urls(text))) == expected
+
+
 def test_verify_urls_checks_the_address_in_the_text(checked):
     assert verify_urls(f"See {PYTHON} and https://a.org?q=1.") == {
         PYTHON: 200,
@@ -142,10 +157,15 @@ def test_deep_brackets_are_read_as_text(checked, closing):
 @pytest.mark.parametrize(
     "pattern, text",
     [
-        (r"(?:\[([^\]]*)\])?\((https?://[^\s)]+)\)|(https?://\S+)", "(https://a.org/x)"),
+        (
+            r"(?:\[([^\]]*)\])?\((https?://[^\s)]+)\)|(https?://\S+)",
+            "(https://a.org/x)",
+        ),
         (r"\[([^\]]+)\]\((\S+)|(https?://\S+)", "[a](https://a.org/x)."),
         (r"\[([^\]]+)\]\((\S+)|(https?://\S+)", "https://a.org/x)."),
     ],
 )
 def test_a_pattern_of_ones_own_works_as_before(pattern, text):
-    assert [u for _, u in extract_urls(text, re.compile(pattern))] == ["https://a.org/x"]
+    assert [u for _, u in extract_urls(text, re.compile(pattern))] == [
+        "https://a.org/x"
+    ]
