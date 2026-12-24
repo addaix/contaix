@@ -11,6 +11,7 @@ Work with urls
 #       - When title is missing, some url_to_filenae should be used (see graze)?
 #       - download_articles_by_section should be merged with download_articles
 
+import json
 import os
 import re
 from typing import Tuple, Optional
@@ -19,6 +20,9 @@ from re import Pattern
 import requests
 
 DFLT_SAVE_DIR = os.path.expanduser("~/Downloads")
+
+
+_TRAILING_URL_PUNCTUATION = "].,;:!?*\"'"
 
 
 def _strip_trailing_url_punctuation(url: str) -> str:
@@ -30,20 +34,38 @@ def _strip_trailing_url_punctuation(url: str) -> str:
     'https://example.com'
     >>> _strip_trailing_url_punctuation('https://example.com/path?a=1&b=2')
     'https://example.com/path?a=1&b=2'
-    """
 
-    return url.rstrip(')].,;:!?*"\'"')
+    A closing parenthesis stays where the URL has the one that opens it:
+
+    >>> _strip_trailing_url_punctuation('https://example.com/Python_(language)).')
+    'https://example.com/Python_(language)'
+    """
+    end = len(url)
+    unmatched = url.count(")") - url.count("(")
+    while end:
+        if url[end - 1] == ")" and unmatched > 0:
+            unmatched -= 1
+        elif url[end - 1] not in _TRAILING_URL_PUNCTUATION:
+            break
+        end -= 1
+    return url[:end]
 
 
 # Default URL matching:
-# - Markdown links: [context](https://example.com/...)
-# - Bare URLs in prose: https://example.com/...
+# - Markdown links: [context](https://example.com/...), whose target is taken whole
+# - Bare URLs in prose: https://example.com/..., up to a character that prose or
+#   markup puts after a URL
+# In both, parentheses belong to the URL when they are matched, one level deep, as in
+# https://en.wikipedia.org/wiki/Python_(programming_language).
+_BARE_URL_CHARS = r"[^\s()<>\[\]{}\",\'`|]"
 DFLT_BARE_URL_PATTERN = (
-    r"https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+(?::\d+)?" r"(?:/[^\s()<>\[\]{}\",\']*)?"
+    r"https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+(?::\d+)?"
+    rf"(?:[/?#](?:{_BARE_URL_CHARS}|\({_BARE_URL_CHARS}*\))*)?"
 )
+_MARKDOWN_TARGET_PATTERN = r"https?://(?:[^\s()<>]|\([^\s()<>]*\))+"
 
 DFLT_URL_EXTRACTION_PATTERN = re.compile(
-    rf"\[([^\]]+)\]\(({DFLT_BARE_URL_PATTERN})\)|({DFLT_BARE_URL_PATTERN})"
+    rf"\[([^\]]+)\]\(({_MARKDOWN_TARGET_PATTERN})\)|({DFLT_BARE_URL_PATTERN})"
 )
 
 
@@ -115,13 +137,11 @@ def extract_urls(
             md_url = match.group(2)
             bare_url = match.group(3)
 
-            url = md_url or bare_url or ""
-            url = _strip_trailing_url_punctuation(url)
-
             if md_context is not None and md_url is not None:
-                return md_context, url
+                return md_context, md_url
 
             # For bare URLs, use the URL as the context/name
+            url = _strip_trailing_url_punctuation(bare_url or "")
             return url, url
 
     for match in pattern.finditer(markdown):
@@ -294,14 +314,31 @@ def download_articles_by_section(
     )
 
 
+def _json_list_of_strings(text: str) -> list[str] | None:
+    """The strings of a JSON list, or None when ``text`` is anything else.
+
+    >>> _json_list_of_strings('["https://example.com"]')
+    ['https://example.com']
+    >>> _json_list_of_strings('[a link](https://example.com)') is None
+    True
+    """
+    if not text.lstrip().startswith("["):
+        return None
+    try:
+        items = json.loads(text)
+    except (ValueError, RecursionError):  # not JSON, or nested too deep to be a list of URLs
+        return None
+    return items if all(isinstance(item, str) for item in items) else None
+
+
 def verify_urls(src: str | list | None = None) -> dict[str, int | str]:
     """
     Verifies URLs in a markdown string by checking their status codes.
 
     Args:
         src (str | list): The markdown string or list containing URLs.
-            If a string starting with ``[``, parsed as a JSON list of URLs.
-            Otherwise, URLs are extracted from the markdown text.
+            A string that is a JSON list of strings is taken as the list of URLs.
+            From any other string, URLs are extracted as from markdown text.
 
     Returns:
         dict: A dictionary with URLs as keys and their status codes as values.
@@ -309,16 +346,10 @@ def verify_urls(src: str | list | None = None) -> dict[str, int | str]:
     >>> verify_urls(['https://example.com'])  # doctest: +SKIP
     {'https://example.com': 200}
     """
-    import json
-
     src = src or get_from_clipboard()
 
-    if isinstance(src, list):
-        urls = src
-    elif src.lstrip().startswith("["):
-        # Parse a JSON list of URLs (safer than eval).
-        urls = json.loads(src)
-    else:
+    urls = src if isinstance(src, list) else _json_list_of_strings(src)
+    if urls is None:
         # Extract URLs from markdown / prose using the standard extractor.
         urls = [url for _, url in extract_urls(src)]
 
