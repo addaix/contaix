@@ -6,6 +6,10 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/);
 each section corresponds to a git version tag (which is also the release
 published to PyPI). Entries are commit subjects and PR titles, verbatim.
 
+## [0.0.53] - 2026-12-24
+
+- extract_urls and verify_urls read each address as it is written ([#62](https://github.com/addaix/contaix/pull/62))
+
 ## [0.0.52] - 2026-12-23
 
 - prune_code_aggregate can write onto the file it reads ([#60](https://github.com/addaix/contaix/pull/60))
