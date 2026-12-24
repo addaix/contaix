@@ -1,4 +1,4 @@
-> built 2026-12-23 06:30 UTC from 3855dd2 (main) · contaix 0.0.51. Details: build_info.json
+> built 2026-12-24 17:03 UTC from 3393b75 (main) · contaix 0.0.52. Details: build_info.json
 
 # index.html.md
 
@@ -1558,8 +1558,8 @@ Verifies URLs in a markdown string by checking their status codes.
 
 * **Parameters:**
   **src** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`list`](https://docs.python.org/3/builtins/stdtypes.html#list) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – The markdown string or list containing URLs.
-  If a string starting with `[`, parsed as a JSON list of URLs.
-  Otherwise, URLs are extracted from the markdown text.
+  A string that is a JSON list of strings is taken as the list of URLs.
+  From any other string, URLs are extracted as from markdown text.
 * **Returns:**
   A dictionary with URLs as keys and their status codes as values.
 * **Return type:**
@@ -2051,18 +2051,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-23 06:30 UTC** from commit 3855dd2 on branch main, for **contaix 0.0.51** (from pyproject.toml).
+This documentation was built on **2026-12-24 17:03 UTC** from commit 3393b75 on branch main, for **contaix 0.0.52** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.51) is behind the latest release on PyPI (0.0.52): `pip install contaix` gives newer code than these docs describe.
+- The documented version (0.0.52) is behind the latest release on PyPI (0.0.53): `pip install contaix` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 3855dd2b65ccf9f47956cb4b6775bc294e43782f |
+| Commit              | 3393b75dee986bd2c83b77f4a97fc389843927ab |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2073,15 +2073,15 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/contaix                                                                |
-| Run          | 51265954355                                                                   |
+| Run          | 51629865689                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 3855dd2b65ccf9f47956cb4b6775bc294e43782f (in the history of the built commit) |
+| Event commit | 3393b75dee986bd2c83b77f4a97fc389843927ab (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.26  |
+| epythet  | 0.2.32  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -2100,14 +2100,14 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.52, newer than the documented version (0.0.51).
+Latest release: 0.0.53, newer than the documented version (0.0.52).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/contaix && cd contaix
-git checkout 3855dd2b65ccf9f47956cb4b6775bc294e43782f
-pip install "epythet==0.2.26"
+git checkout 3393b75dee986bd2c83b77f4a97fc389843927ab
+pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

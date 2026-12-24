@@ -139,8 +139,8 @@ Verifies URLs in a markdown string by checking their status codes.
 
 * **Parameters:**
   **src** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`list`](https://docs.python.org/3/builtins/stdtypes.html#list) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – The markdown string or list containing URLs.
-  If a string starting with `[`, parsed as a JSON list of URLs.
-  Otherwise, URLs are extracted from the markdown text.
+  A string that is a JSON list of strings is taken as the list of URLs.
+  From any other string, URLs are extracted as from markdown text.
 * **Returns:**
   A dictionary with URLs as keys and their status codes as values.
 * **Return type:**

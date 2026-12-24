@@ -307,7 +307,7 @@ gh<span class="w"> </span>skill<span class="w"> </span>install<span class="w"> <
 <section id="quick-start">
 <h2>Quick Start<a class="headerlink" href="#quick-start" title="Link to this heading">¶</a></h2>
 <section id="documentation-site-single-markdown-file">
-<span id="documentation-site--single-markdown-file"></span><h3>Documentation site → single markdown file<a class="headerlink" href="#documentation-site-single-markdown-file" title="Link to this heading">¶</a></h3>
+<h3>Documentation site → single markdown file<a class="headerlink" href="#documentation-site-single-markdown-file" title="Link to this heading">¶</a></h3>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contaix.web</span><span class="w"> </span><span class="kn">import</span> <span class="n">site_to_markdown</span>
 
 <span class="n">site_to_markdown</span><span class="p">(</span>
@@ -331,7 +331,7 @@ page (with caching), and aggregating.</p>
 </div>
 </section>
 <section id="code-base-single-markdown-file">
-<span id="code-base--single-markdown-file"></span><h3>Code base → single markdown file<a class="headerlink" href="#code-base-single-markdown-file" title="Link to this heading">¶</a></h3>
+<h3>Code base → single markdown file<a class="headerlink" href="#code-base-single-markdown-file" title="Link to this heading">¶</a></h3>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contaix</span><span class="w"> </span><span class="kn">import</span> <span class="n">code_aggregate</span>
 
 <span class="c1"># A local package</span>
@@ -349,7 +349,7 @@ page (with caching), and aggregating.</p>
 </div>
 </section>
 <section id="files-markdown">
-<span id="files--markdown"></span><h3>Files → markdown<a class="headerlink" href="#files-markdown" title="Link to this heading">¶</a></h3>
+<h3>Files → markdown<a class="headerlink" href="#files-markdown" title="Link to this heading">¶</a></h3>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contaix</span><span class="w"> </span><span class="kn">import</span> <span class="n">bytes_to_markdown</span><span class="p">,</span> <span class="n">bytes_store_to_markdown_store</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dol</span><span class="w"> </span><span class="kn">import</span> <span class="n">Files</span>
 
@@ -374,7 +374,7 @@ and supports PDF, DOCX, XLSX, PPTX, HTML, IPYNB, and more.</p>
 <p>markitdown was weighed for the same job and not adopted: it was no better than <code class="docutils literal notranslate"><span class="pre">dn</span></code> on these formats and turned two-column PDF prose into false tables.</p>
 </section>
 <section id="cleanup-of-messy-markdown-e-g-chatgpt-exports">
-<span id="cleanup-of-messy-markdown-eg-chatgpt-exports"></span><h3>Cleanup of messy markdown (e.g. ChatGPT exports)<a class="headerlink" href="#cleanup-of-messy-markdown-e-g-chatgpt-exports" title="Link to this heading">¶</a></h3>
+<h3>Cleanup of messy markdown (e.g. ChatGPT exports)<a class="headerlink" href="#cleanup-of-messy-markdown-e-g-chatgpt-exports" title="Link to this heading">¶</a></h3>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contaix</span><span class="w"> </span><span class="kn">import</span> <span class="n">remove_hyperlink_crap</span><span class="p">,</span> <span class="n">remove_improperly_double_newlines</span>
 
 <span class="c1"># Reads from clipboard if no arg, copies result back</span>
@@ -385,7 +385,7 @@ and supports PDF, DOCX, XLSX, PPTX, HTML, IPYNB, and more.</p>
 the contaix wrappers add clipboard integration.</p>
 </section>
 <section id="urls-in-prose-article-pdfs">
-<span id="urls-in-prose--article-pdfs"></span><h3>URLs in prose → article PDFs<a class="headerlink" href="#urls-in-prose-article-pdfs" title="Link to this heading">¶</a></h3>
+<h3>URLs in prose → article PDFs<a class="headerlink" href="#urls-in-prose-article-pdfs" title="Link to this heading">¶</a></h3>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contaix</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_urls</span><span class="p">,</span> <span class="n">download_articles</span><span class="p">,</span> <span class="n">verify_urls</span>
 
 <span class="c1"># Inspect what URLs are in a string</span>
@@ -402,7 +402,7 @@ the contaix wrappers add clipboard integration.</p>
 </div>
 </section>
 <section id="local-documents-about-a-topic-manifest">
-<span id="local-documents-about-a-topic--manifest"></span><h3>Local documents about a topic → manifest<a class="headerlink" href="#local-documents-about-a-topic-manifest" title="Link to this heading">¶</a></h3>
+<h3>Local documents about a topic → manifest<a class="headerlink" href="#local-documents-about-a-topic-manifest" title="Link to this heading">¶</a></h3>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contaix</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_documents</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contaix.finding</span><span class="w"> </span><span class="kn">import</span> <span class="n">judge_sample</span>
 
@@ -474,7 +474,7 @@ format conversion</p></li>
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 06:30 UTC from <a href="https://github.com/addaix/contaix/commit/3855dd2b65ccf9f47956cb4b6775bc294e43782f">3855dd2</a> (main) · contaix 0.0.51 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-24 17:03 UTC from <a href="https://github.com/addaix/contaix/commit/3393b75dee986bd2c83b77f4a97fc389843927ab">3393b75</a> (main) · contaix 0.0.52 · <a href="about-this-build.html">about this build</a></p>
         </article>
       </div>
       <footer>
@@ -542,7 +542,7 @@ format conversion</p></li>
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=1e895d55"></script>
+</div><script src="_static/documentation_options.js?v=3e38c7be"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>
