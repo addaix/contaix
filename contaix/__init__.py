@@ -25,7 +25,6 @@ from contaix.util import (
     identity,
     fullpath,
     url_to_contents,
-    save_to_file_and_return_file,
     remove_improperly_double_newlines,
 )
 from contaix.aggregation import aggregate_store
@@ -45,6 +44,7 @@ from contaix.code import (
 # the owning submodule is imported on first use.
 _LAZY = {
     "contaix.util": (
+        "save_to_file_and_return_file",
         "markdown_of_site",
         "download_site",
         "scrape_multiple_sites",

@@ -840,28 +840,6 @@ def _restore_list_code(markdown: str, stash: dict[str, str]) -> str:
     return restored
 
 
-#: text made only of ``*``, ``_`` and spaces: next to the converter's own markers it would fuse
-#: into a rule or into emphasis (``<b>*</b>`` is ``*****``)
-_EMPHASIS_ONLY = re.compile(r"[\s*_]*[*_][\s*_]*")
-
-
-def _text_escape(text: str) -> str:
-    # TODO: drop this wrapper when scraped fixes the double escape (thorwhalen/scraped#49)
-    """:func:`scraped.html_markdown.narrow_text_escape`, with a lone ``*`` or ``_`` escaped once.
-
-    ``narrow_text_escape`` escapes such text and then escapes the backslash it just wrote,
-    which leaves a visible backslash and a live ``*``. Everything else is its own work.
-
-    >>> _text_escape("*"), _text_escape(" _ * "), _text_escape("a * b")
-    ('\\\\*', ' \\\\_ \\\\* ', 'a * b')
-    >>> _text_escape("[x]")
-    '\\\\[x\\\\]'
-    """
-    if _EMPHASIS_ONLY.fullmatch(text):
-        return re.sub(r"[*_]", r"\\\g<0>", text)
-    return narrow_text_escape(text)
-
-
 _FENCE = re.compile(r"(?P<mark>`{3,}|~{3,})(?P<info>.*)")
 _LIST_MARKER = re.compile(r"(?:[-*+]|\d{1,9}[.)])[ \t]")
 
@@ -1014,7 +992,7 @@ def html_to_clean_markdown(
             markdownify_options.get("text_escape")
         ):
             markdownify_options.pop("escape_misc", None)
-            markdownify_options["text_escape"] = _text_escape
+            markdownify_options["text_escape"] = narrow_text_escape
     html, list_code = _stash_list_code(html)
     markdown = html_to_markdown_str(
         html,
