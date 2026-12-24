@@ -43,6 +43,10 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+def __dir__():
+    return sorted([*globals(), *_DN_REEXPORTS, *_SCRAPED_REEXPORTS])
+
+
 def identity(x):
     """
     Returns the input unchanged.

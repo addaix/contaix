@@ -26,6 +26,7 @@ def test_the_helpers_of_dn_keep_their_names_in_contaix():
     assert save_to_file_and_return_file is dn.util.save_to_file_and_return_file
     assert is_url is dn.util.is_url
     assert "save_to_file_and_return_file" in dir(contaix)
+    assert {"is_url", "save_to_file_and_return_file"} <= set(dir(contaix.util))
     assert is_url("https://e.org") and not is_url("e.org")
 
 
