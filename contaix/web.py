@@ -26,7 +26,7 @@ import hashlib
 from pathlib import Path
 from collections.abc import Callable, Mapping, Iterable
 from functools import partial
-from urllib.parse import urlparse, urljoin
+from urllib.parse import urldefrag, urljoin, urlparse
 from typing import Iterator
 
 import requests
@@ -68,20 +68,24 @@ def extract_site_nav(url: str, *, html: str = None) -> dict:
 
     Tries, in order:
         1. Next.js RSC payload (embedded in SSR HTML)
-        2. HTML ``<a>`` link extraction with path-based grouping
+        2. HTML ``<a>`` link extraction with path-based grouping, relative links
+           (Sphinx, MkDocs) included
 
     Parameters
     ----------
     url : str
         The documentation site URL (e.g. a homepage or any page on the site).
     html : str, optional
-        Pre-fetched HTML. If None, fetches from ``url``.
+        Pre-fetched HTML. If None, fetches from ``url``. ``url`` is then where its
+        relative links start from: give the address after any redirect.
     """
-    parsed = urlparse(url)
-    base_url = f"{parsed.scheme}://{parsed.netloc}"
-
+    page_url = url
     if html is None:
-        html = _fetch_html(url)
+        response = _get(url)
+        html = response.text
+        page_url = response.url  # after redirects: relative links start from here
+    parsed = urlparse(page_url)
+    base_url = f"{parsed.scheme}://{parsed.netloc}"
 
     # Strategy 1: Next.js RSC payload
     nav = _extract_nextjs_nav(html, base_url=base_url)
@@ -89,7 +93,18 @@ def extract_site_nav(url: str, *, html: str = None) -> dict:
         return nav
 
     # Strategy 2: Generic HTML link extraction
-    return _extract_html_nav(html, base_url=base_url, start_url=url)
+    return _extract_html_nav(html, page_url=page_url, start_url=url)
+
+
+def _doc_prefix(url: str) -> str:
+    """The path that the pages of a documentation site share, from one of its pages.
+
+    >>> _doc_prefix('https://example.com/docs/en/home')
+    '/docs/en/'
+    >>> _doc_prefix('https://example.com')
+    '/'
+    """
+    return urlparse(url).path.rstrip("/").rpartition("/")[0] + "/"
 
 
 def _extract_nextjs_nav(html: str, *, base_url: str) -> dict | None:
@@ -144,9 +159,7 @@ def _extract_nextjs_nav(html: str, *, base_url: str) -> dict | None:
                             {
                                 "path": path,
                                 "title": title,
-                                "url": base_url + path
-                                if path.startswith("/")
-                                else path,
+                                "url": urljoin(base_url + "/", path),
                                 "group": group.get("label", ""),
                                 "tab": tab.get("label", ""),
                             }
@@ -161,49 +174,71 @@ def _extract_nextjs_nav(html: str, *, base_url: str) -> dict | None:
     return None
 
 
-def _extract_html_nav(html: str, *, base_url: str, start_url: str) -> dict:
+# What a menu links to besides pages of documentation: the folders and the indexes
+# that Sphinx makes, and files to download or look at.
+_NOT_DOCS = re.compile(
+    r"/_(sources|static|images|downloads|modules)/"
+    r"|/(genindex|py-modindex)(\.html|/)?$"
+    r"|\.(pdf|epub|docx?|xlsx?|pptx?|zip|gz|tgz|bz2|xz|7z|tar|whl|exe|dmg|png|jpe?g"
+    r"|gif|svg|webp|ico|mp[34]|webm|mov|wav)$",
+    re.IGNORECASE,
+)
+
+
+def _extract_html_nav(html: str, *, page_url: str, start_url: str) -> dict:
     """Extract navigation from HTML links as a fallback.
 
-    Finds all internal ``<a>`` links that share a common path prefix with
-    ``start_url`` and orders them by first occurrence.
+    Finds the ``<a>`` links to pages next to or under ``start_url``, on the same site,
+    and orders them by first occurrence. Relative links are resolved against
+    ``page_url``, the address ``html`` was read from, or the page's own ``<base>``.
+    Where the two addresses differ (a redirect), links next to either are taken.
+    Links within the page itself (``#section``) are not pages.
     """
     from bs4 import BeautifulSoup
 
-    parsed_start = urlparse(start_url)
-    # Determine the "doc root" path prefix from the start URL
-    # e.g. /docs/en/home -> /docs/en/
-    path_parts = parsed_start.path.rstrip("/").rsplit("/", 1)
-    doc_prefix = path_parts[0] + "/" if len(path_parts) > 1 else "/"
+    hosts = {urlparse(url).netloc for url in (page_url, start_url)}
+    doc_prefixes = (_doc_prefix(page_url), _doc_prefix(start_url))
 
     soup = BeautifulSoup(html, "html.parser")
+    base = soup.find("base", href=True)
+    link_base = page_url
     seen = set()
     pages = []
 
+    def resolve(href):
+        """The address of a link, without its fragment; '' when it is not one."""
+        try:
+            return urldefrag(urljoin(link_base, href.strip())).url
+        except ValueError:  # e.g. "http://[x"
+            return ""
+
+    if base:
+        link_base = resolve(base["href"]) or page_url
+
+    # Sphinx's bar of "next", "previous" and "index"
+    bars = soup.find_all("div", class_="related", role="navigation")
+    in_a_bar = {id(a) for bar in bars for a in bar.find_all("a")}
+
     for a in soup.find_all("a", href=True):
-        href = a["href"]
-        # Normalize relative URLs
-        if href.startswith("/"):
-            full_url = base_url + href
-        elif href.startswith("http"):
-            full_url = href
-        else:
+        if id(a) in in_a_bar or a["href"].strip().startswith(("#", "?")):
             continue
-
-        # Only include links under the doc prefix on the same domain
+        if not a["href"].strip():
+            continue
+        full_url = resolve(a["href"])
         parsed_href = urlparse(full_url)
-        if parsed_href.netloc != parsed_start.netloc:
-            continue
-        if not parsed_href.path.startswith(doc_prefix):
-            continue
-
         path = parsed_href.path
-        if path in seen:
+
+        # Only include links under a doc prefix on the same domain
+        if parsed_href.netloc not in hosts or path in seen:
             continue
-        seen.add(path)
+        doc_prefix = next((p for p in doc_prefixes if path.startswith(p)), None)
+        if doc_prefix is None or _NOT_DOCS.search(path, len(doc_prefix) - 1):
+            continue
 
         title = a.get_text(strip=True)
         if not title or len(title) > 200:
             continue
+        seen.add(path)
 
         pages.append(
             {
@@ -215,8 +250,9 @@ def _extract_html_nav(html: str, *, base_url: str, start_url: str) -> dict:
             }
         )
 
+    parsed_page = urlparse(page_url)
     return {
-        "base_url": base_url,
+        "base_url": f"{parsed_page.scheme}://{parsed_page.netloc}",
         "tabs": [],
         "pages": pages,
     }
@@ -236,16 +272,35 @@ def _infer_group_from_path(path: str, prefix: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+_CACHE_DIGEST_LENGTH = 12  # hex digits: enough to tell the pages of a site apart
+_CACHE_KEY_BYTES = 255  # what most file systems store
+
+
 def url_to_cache_key(url: str) -> str:
     """Convert a URL to a filesystem-safe cache key.
 
     >>> url_to_cache_key('https://example.com/docs/en/foo')
     'example.com__docs__en__foo.html'
+
+    Where that name leaves out a part of the address (its query, for one), could stand
+    for another path or is too long, a digest of the address keeps the two apart:
+
+    >>> url_to_cache_key('https://example.com/docs?page=2')
+    'example.com__docs~69f58c98e21a.html'
+
+    The scheme, a trailing slash and the ``#fragment`` make no difference.
     """
     parsed = urlparse(url)
-    path = parsed.netloc + parsed.path.rstrip("/")
-    safe = path.replace("/", "__").replace(":", "_")
-    return safe + ".html"
+    path = parsed.path.rstrip("/")
+    name = (parsed.netloc + path).replace("/", "__").replace(":", "_")
+    room = _CACHE_KEY_BYTES - len(".html")
+    is_ambiguous = parsed.query or parsed.params or re.search(r"__|_/|:", path)
+    if is_ambiguous or len(name.encode()) > room:
+        address = f"{parsed.netloc}{path};{parsed.params}?{parsed.query}"
+        digest = hashlib.sha256(address.encode()).hexdigest()
+        end = "~" + digest[:_CACHE_DIGEST_LENGTH]
+        name = name.encode()[: room - len(end)].decode(errors="ignore") + end
+    return name + ".html"
 
 
 def fetch_page(
@@ -313,12 +368,17 @@ def fetch_pages(
     return results
 
 
-def _fetch_html(url: str, *, timeout: int = DFLT_REQUEST_TIMEOUT) -> str:
-    """Fetch HTML from a URL with standard headers."""
+def _get(url: str, *, timeout: int = DFLT_REQUEST_TIMEOUT) -> requests.Response:
+    """GET a URL with standard headers; an HTTP error status raises."""
     headers = {"User-Agent": DFLT_USER_AGENT}
     response = requests.get(url, headers=headers, timeout=timeout)
     response.raise_for_status()
-    return response.text
+    return response
+
+
+def _fetch_html(url: str, *, timeout: int = DFLT_REQUEST_TIMEOUT) -> str:
+    """Fetch HTML from a URL with standard headers."""
+    return _get(url, timeout=timeout).text
 
 
 def fetch_nextjs_rsc(
@@ -350,7 +410,7 @@ def fetch_nextjs_rsc(
     str
         The RSC flight data as text.
     """
-    cache_key = url_to_cache_key(url).replace(".html", ".rsc")
+    cache_key = url_to_cache_key(url).removesuffix(".html") + ".rsc"
 
     if cache_dir and not force:
         cache_path = os.path.join(cache_dir, cache_key)
@@ -373,6 +433,20 @@ def fetch_nextjs_rsc(
         Path(cache_path).write_text(text, encoding="utf-8")
 
     return text
+
+
+def _first_page_html(pages: list, *, cache_dir: str | None, force: bool) -> str:
+    """The HTML of the first page that can be read: a dead link does not stop a site.
+
+    Raises what the first page raised when no page can be read.
+    """
+    failure = None
+    for page in pages:
+        try:
+            return fetch_page(page["url"], cache_dir=cache_dir, force=force)
+        except requests.RequestException as e:
+            failure = failure or e
+    raise failure
 
 
 def is_nextjs_site(html: str) -> bool:
@@ -1002,6 +1076,7 @@ def site_to_markdown(
     section_separator: str = "\n\n---\n\n",
     collapse_blank_lines: bool = True,
     use_llms_full: bool = True,
+    force: bool = False,
     verbose: bool = False,
 ) -> str:
     """Download a documentation site and produce a single aggregated markdown.
@@ -1030,6 +1105,9 @@ def site_to_markdown(
         Disable to force the scraping pipeline. Skipped automatically when
         ``page_fetcher`` or ``tab_filter`` is set, since those imply the
         caller wants the scraping path.
+    force : bool
+        If True, fetch every page again, even if cached, and cache what comes back.
+        Cached pages have no age limit, so this is how a site is refreshed.
     verbose : bool
         Print progress information.
 
@@ -1094,10 +1172,10 @@ def site_to_markdown(
             print("No pages found!")
         return ""
 
-    # Detect if this is a Next.js site (check the first page's HTML)
+    # Detect if this is a Next.js site (check the HTML of the first page there is)
     _is_nextjs = False
     if page_fetcher is None:
-        test_html = fetch_page(pages[0]["url"], cache_dir=cache_dir)
+        test_html = _first_page_html(pages, cache_dir=cache_dir, force=force)
         _is_nextjs = is_nextjs_site(test_html)
         if verbose and _is_nextjs:
             print("Detected Next.js site - using RSC flight endpoint")
@@ -1107,10 +1185,10 @@ def site_to_markdown(
         _fetcher = page_fetcher
         _extractor = content_extractor or _auto_extract_content
     elif _is_nextjs:
-        _fetcher = partial(fetch_nextjs_rsc, cache_dir=cache_dir)
+        _fetcher = partial(fetch_nextjs_rsc, cache_dir=cache_dir, force=force)
         _extractor = content_extractor or extract_rsc_page_content
     else:
-        _fetcher = partial(fetch_page, cache_dir=cache_dir)
+        _fetcher = partial(fetch_page, cache_dir=cache_dir, force=force)
         _extractor = content_extractor or _auto_extract_content
 
     # Fetch and convert all pages

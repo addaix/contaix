@@ -39,7 +39,7 @@ def test_extract_site_nav_html_fallback_keeps_only_same_site_doc_links_once():
     nav = extract_site_nav("https://example.com/docs/en/home", html=NAV_HTML)
     assert nav["base_url"] == "https://example.com"
     paths = [p["path"] for p in nav["pages"]]
-    assert paths == ["/docs/en/intro", "/docs/en/guide/setup"]
+    assert paths == ["/docs/en/intro", "/docs/en/guide/setup", "/docs/en/relative.html"]
     by_path = {p["path"]: p for p in nav["pages"]}
     assert by_path["/docs/en/guide/setup"]["group"] == "Guide"
     assert by_path["/docs/en/intro"]["group"] == ""
